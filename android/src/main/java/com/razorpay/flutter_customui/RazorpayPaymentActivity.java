@@ -145,6 +145,7 @@ public class RazorpayPaymentActivity
         rootview.addView(webview);
         razorpay.setWebView(webview);
         fitContentToSystemBars(rootview);
+        startOtpAssist();
     }
 
     /**
@@ -163,6 +164,22 @@ public class RazorpayPaymentActivity
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(content);
+    }
+
+    /**
+     * Starts OTP Assist (SMS auto-fill on the bank OTP page) on the payment WebView.
+     * The customui SDK registers the otp-assist plugin but never starts its listener,
+     * so the host has to. otpAssist is null when the plugin is absent, and the guard
+     * also covers customui versions without the field, so this is never fatal.
+     */
+    private void startOtpAssist() {
+        try {
+            if (razorpay.otpAssist != null) {
+                razorpay.otpAssist.startSmsListener(webview);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "OTP Assist could not be started", t);
+        }
     }
 
     private void sendRequest() {
