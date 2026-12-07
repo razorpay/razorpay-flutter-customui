@@ -75,4 +75,29 @@ void main() {
     expect(received!['razorpay_payment_id'], 'pay_456');
     expect(received!.containsKey('type'), isFalse);
   });
+
+  test('submit() forwards the otp_assist option to the native side unchanged', () async {
+    Map<dynamic, dynamic>? sent;
+    channel.setMockMethodCallHandler((MethodCall methodCall) async {
+      if (methodCall.method == 'submit') {
+        sent = Map<dynamic, dynamic>.from(methodCall.arguments as Map);
+        return {
+          'type': 0,
+          'data': {'razorpay_payment_id': 'pay_123'},
+        };
+      }
+      return null;
+    });
+
+    final razorpay = Razorpay();
+    await razorpay.submit({
+      'key': 'rzp_test_x',
+      'method': 'card',
+      Razorpay.OPTION_OTP_ASSIST: false,
+    });
+
+    expect(Razorpay.OPTION_OTP_ASSIST, 'otp_assist');
+    expect(sent?['otp_assist'], false);
+    expect(sent?['method'], 'card');
+  });
 }

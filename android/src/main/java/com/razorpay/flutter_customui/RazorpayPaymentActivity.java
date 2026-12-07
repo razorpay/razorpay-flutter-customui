@@ -34,6 +34,7 @@ public class RazorpayPaymentActivity
     private boolean paymentSubmitted = false;
 
     private boolean paymentAlreadySubmitted = false;
+    private boolean otpAssistEnabled = true;
     public static final int RZP_REQUEST_CODE = 62442;
     public static final int RZP_RESULT_CODE = 62443;
     public static final int RZP_USER_BACK_PRESSED_ERROR_CODE = 5;
@@ -80,6 +81,7 @@ public class RazorpayPaymentActivity
             }
         }
 
+        consumeOtpAssistOption(savedInstanceState);
         initRazorpay();
         createWebView();
 
@@ -106,6 +108,7 @@ public class RazorpayPaymentActivity
             outState.putString(Constants.OPTIONS, payload.toString());
         }
         outState.putBoolean("paymentSubmitted", paymentSubmitted);
+        outState.putBoolean(Constants.OPTION_OTP_ASSIST, otpAssistEnabled);
     }
 
     private String getAndRemoveKeyFromOptions(JSONObject payload) {
@@ -167,12 +170,36 @@ public class RazorpayPaymentActivity
     }
 
     /**
-     * Starts OTP Assist (SMS auto-fill on the bank OTP page) on the payment WebView.
-     * The customui SDK registers the otp-assist plugin but never starts its listener,
-     * so the host has to. otpAssist is null when the plugin is absent, and the guard
-     * also covers customui versions without the field, so this is never fatal.
+     * Reads the optional Dart flag {@code otp_assist} and removes it from the payload so it is
+     * never sent to the Razorpay API. Defaults to enabled. After an activity re-creation the
+     * payload no longer has the flag, so the value saved in the instance state is used.
+     */
+    private void consumeOtpAssistOption(Bundle savedInstanceState) {
+        if (payload != null && payload.has(Constants.OPTION_OTP_ASSIST)) {
+            otpAssistEnabled = payload.optBoolean(Constants.OPTION_OTP_ASSIST, true);
+            payload.remove(Constants.OPTION_OTP_ASSIST);
+        } else if (savedInstanceState != null) {
+            otpAssistEnabled = savedInstanceState.getBoolean(Constants.OPTION_OTP_ASSIST, true);
+        }
+    }
+
+    /** OTP Assist is meant for card payments only; other methods (e.g. netbanking) skip it. */
+    private boolean isCardPayment() {
+        return payload != null
+            && Constants.METHOD_CARD.equalsIgnoreCase(payload.optString("method"));
+    }
+
+    /**
+     * Starts OTP Assist (SMS auto-fill on the bank OTP page) on the payment WebView, for card
+     * payments only and unless the merchant passed {@code otp_assist: false} from Dart.
+     * The customui SDK registers the otp-assist plugin but never starts its listener, so the
+     * host has to. otpAssist is null when the plugin is absent, and the guard also covers
+     * customui versions without the field, so this is never fatal.
      */
     private void startOtpAssist() {
+        if (!otpAssistEnabled || !isCardPayment()) {
+            return;
+        }
         try {
             if (razorpay.otpAssist != null) {
                 razorpay.otpAssist.startSmsListener(webview);
