@@ -17,7 +17,7 @@ dependencies:
   razorpay_flutter_otp_assist:
     git:
       url: https://github.com/razorpay/razorpay-flutter-otp-assist.git
-      ref: feat/webview-entry-point
+      ref: feat/initial-otp-assist-plugin
 
   flutter_web_plugins:
     sdk: flutter
