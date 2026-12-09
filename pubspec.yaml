@@ -12,6 +12,12 @@ dependencies:
   flutter:
     sdk: flutter
   eventify: ^1.0.0
+  # Android OTP Assist (SMS auto-fill on the payment WebView). Pinned to a git ref until the
+  # plugin is on pub.dev; switch to `razorpay_flutter_otp_assist: ^1.0.0` then.
+  razorpay_flutter_otp_assist:
+    git:
+      url: https://github.com/razorpay/razorpay-flutter-otp-assist.git
+      ref: feat/webview-entry-point
 
   flutter_web_plugins:
     sdk: flutter

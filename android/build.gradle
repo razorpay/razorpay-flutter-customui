@@ -43,6 +43,10 @@ android {
         // in their own app/build.gradle. If they don't, razorpay.amazonPayWallet is null
         // and isAvailable() returns false. Zero impact for non-Amazon merchants.
         compileOnly 'com.razorpay:amazonpay-wallet-paylater:1.0.0'
+
+        // OTP Assist for the payment WebView. Resolves inside a Flutter app build because the
+        // razorpay_flutter_otp_assist plugin is a pubspec dependency of this plugin.
+        implementation project(':razorpay_flutter_otp_assist')
     }
 }
 
