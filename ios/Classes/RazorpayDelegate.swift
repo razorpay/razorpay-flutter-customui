@@ -57,6 +57,8 @@ class RazorpayDelegate: NSObject {
         }
         tempOptions["FRAMEWORK"] = "flutter"
         tempOptions.removeValue(forKey: "key")
+        // Android-only OTP Assist flag; never forward it to the API.
+        tempOptions.removeValue(forKey: "otp_assist")
 
         // `initilizeSDK` creates `navController` inside `DispatchQueue.main.async`, so
         // authorize+present must run *after* that work (and use a real window, not

@@ -20,6 +20,13 @@ class Razorpay {
   static const INCOMPATIBLE_PLUGIN = 4;
   static const UNKNOWN_ERROR = 100;
 
+  /// Optional key for the options passed to [submit] (Android only).
+  ///
+  /// OTP Assist (SMS auto-fill of the bank OTP) starts for card payments when the app has
+  /// the `com.razorpay:otp-assist` dependency. Pass `otp_assist: false` to turn it off.
+  /// It is ignored on iOS and is never sent to the Razorpay API.
+  static const String OPTION_OTP_ASSIST = 'otp_assist';
+
   static const MethodChannel _channel =
       const MethodChannel('razorpay_flutter_customui');
 

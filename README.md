@@ -131,6 +131,25 @@ A detailed list of options can be found [here](https://razorpay.com/docs/payment
 _razorpay.submit(options);
 ```
 
+### Android: OTP Assist (SMS auto-fill for card payments)
+
+OTP Assist reads the bank OTP SMS and fills it in on the card OTP page. It is **Android only** and starts **for card payments only** (`method: 'card'`). It is provided by the [`razorpay_flutter_otp_assist`](https://github.com/razorpay/razorpay-flutter-otp-assist) package, which this plugin depends on, so no extra setup is needed in your app.
+
+Without `RECEIVE_SMS`, Android shows Google's "Allow to read SMS" dialog. Declaring `RECEIVE_SMS` skips the dialog but has Play Store policy implications.
+
+To turn it off for a payment, pass `otp_assist: false` in the options:
+
+```dart
+_razorpay.submit({
+  'key': 'rzp_live_xxx',
+  'method': 'card',
+  // ...
+  Razorpay.OPTION_OTP_ASSIST: false, // 'otp_assist'
+});
+```
+The flag is not sent to the Razorpay API and is ignored on iOS.
+
+
 ## Troubleshooting
 
 ### Enabling Bitcode
