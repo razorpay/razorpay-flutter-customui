@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter_customui/razorpay_flutter_customui.dart';
+import 'package:razorpay_flutter_otp_assist/razorpay_flutter_otp_assist.dart';
 import 'package:razorpay_flutter_customui_example/models/card_info_model.dart';
 
 enum PaymentMethods { card, upi, nb, wallet, vas }
@@ -31,11 +32,36 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
   List<NetBankingModel>? netBankingList;
   List<WalletModel>? walletsList;
   late Razorpay _razorpay;
+
+  // Dummy Razorpay *test* card, prefilled only for test keys. Live keys start empty (type your own card).
+  static const _dummyCard = <String, String>{
+    'number': '4111111111111111', 'expiry': '12/30', 'cvv': '123',
+    'name': 'Test User', 'phone': '9999999999', 'email': 'test@example.com',
+  };
+  late final bool _useDummy = key.startsWith('rzp_test_');
+  String _d(String k) => _useDummy ? _dummyCard[k]! : '';
+  late final _cNumber = TextEditingController(text: _d('number'));
+  late final _cExpiry = TextEditingController(text: _d('expiry'));
+  late final _cCvv = TextEditingController(text: _d('cvv'));
+  late final _cName = TextEditingController(text: _d('name'));
+  late final _cPhone = TextEditingController(text: _d('phone'));
+  late final _cEmail = TextEditingController(text: _d('email'));
   Map<String, dynamic>? commonPaymentOptions;
 
   @override
   void initState() {
     cardInfoModel = CardInfoModel();
+    if (_useDummy) {
+      final e = _dummyCard['expiry']!.split('/');
+      cardInfoModel!
+        ..cardNumber = _dummyCard['number']
+        ..expiryMonth = e.first
+        ..expiryYear = e.last
+        ..cvv = _dummyCard['cvv']
+        ..cardHolderName = _dummyCard['name']
+        ..mobileNumber = _dummyCard['phone']
+        ..email = _dummyCard['email'];
+    }
     _razorpay = Razorpay();
     _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
     _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
@@ -63,6 +89,13 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
     commonPaymentOptions = {};
 
     super.initState();
+  }
+
+  /// Opt in to OTP Assist for exactly this payment, then start it. `startSmsListener()` only records a
+  /// pending request; the Custom UI plugin's payment Activity consumes it when it attaches to its WebView.
+  Future<void> _submit(Map<String, dynamic> options) async {
+    await RazorpayOtpAssist.startSmsListener();
+    _razorpay.submit(options);
   }
 
   fetchAllPaymentMethods() {
@@ -286,7 +319,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
           onTap: () {
             walletOptions?['wallet'] = walletsList?[item].walletName;
             if (walletOptions != null) {
-              _razorpay.submit(walletOptions!);
+              _submit(walletOptions!);
             }
           },
         );
@@ -304,7 +337,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
           onTap: () {
             netBankingOptions?['bank'] = netBankingList?[item].bankKey;
             if (netBankingOptions != null) {
-              _razorpay.submit(netBankingOptions!);
+              _submit(netBankingOptions!);
             }
           },
         );
@@ -383,7 +416,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       '_[flow]': 'intent',
                       'upi_app_package_name': upiApp,
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Intent Flow')),
               ElevatedButton(
@@ -408,7 +441,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       'vpa': upiNumber,
                       '_[flow]': 'collect',
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Collect Flow'))
             ],
@@ -450,6 +483,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cNumber,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Card Number',
@@ -467,6 +501,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cExpiry,
                           textAlign: TextAlign.center,
                           decoration: InputDecoration(
                             hintText: '12/23',
@@ -483,6 +518,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cCvv,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: '***',
@@ -499,6 +535,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cName,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Card Holder Name',
@@ -516,6 +553,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cPhone,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Mobile Number',
@@ -533,6 +571,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cEmail,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Email-ID',
@@ -572,7 +611,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       'description': 'Fine T-Shirt',
                       "method": "card"
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Submit'),
                 ),

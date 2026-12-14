@@ -131,24 +131,20 @@ A detailed list of options can be found [here](https://razorpay.com/docs/payment
 _razorpay.submit(options);
 ```
 
-### Android: OTP Assist (SMS auto-fill for card payments)
+### Android: OTP Assist (opt-in SMS auto-fill)
 
-OTP Assist reads the bank OTP SMS and fills it in on the card OTP page. It is **Android only** and starts **for card payments only** (`method: 'card'`). It is provided by the [`razorpay_flutter_otp_assist`](https://github.com/razorpay/razorpay-flutter-otp-assist) package, which this plugin depends on, so no extra setup is needed in your app.
-
-Without `RECEIVE_SMS`, Android shows Google's "Allow to read SMS" dialog. Declaring `RECEIVE_SMS` skips the dialog but has Play Store policy implications.
-
-To turn it off for a payment, pass `otp_assist: false` in the options:
+Add [`razorpay_flutter_otp_assist`](https://github.com/razorpay/razorpay-flutter-otp-assist) to **your app** (this plugin does not depend on it) and arm it right before each payment you want assisted:
 
 ```dart
-_razorpay.submit({
-  'key': 'rzp_live_xxx',
-  'method': 'card',
-  // ...
-  Razorpay.OPTION_OTP_ASSIST: false, // 'otp_assist'
-});
+await RazorpayOtpAssist.startSmsListener(); // records a request for the next payment only
+_razorpay.submit(options);
 ```
-The flag is not sent to the Razorpay API and is ignored on iOS.
 
+The payment screen then starts OTP Assist on its WebView, forwards the SMS-consent result to it, and releases it when the screen closes. The request is consumed by one payment, so call it again for the next one. Without the package, or without the call, behaviour is unchanged. Ignored on iOS.
+
+Register plugins with `GeneratedPluginRegistrant.registerWith(flutterEngine)` (the default). An app that overrides `configureFlutterEngine` and adds only `RazorpayPlugin` by hand never attaches the otp-assist plugin, so arming silently does nothing.
+
+See [`e2e/README.md`](e2e/README.md) for the emulator and device tests.
 
 ## Troubleshooting
 

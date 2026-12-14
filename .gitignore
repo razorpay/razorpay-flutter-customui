@@ -1,0 +1,12 @@
+e2e/artifacts/
+e2e/host_app/build/
+e2e/host_app/.dart_tool/
+
+__pycache__/
+*.pyc
+local.properties
+.flutter-plugins-dependencies
+.DS_Store
+e2e/host_app/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+example/ios/Flutter/ephemeral/
+e2e/host_app/pubspec.lock

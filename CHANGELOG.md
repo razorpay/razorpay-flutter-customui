@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Android: added OTP Assist, which auto-fills the bank OTP from SMS on the card OTP page. It uses the new `razorpay_flutter_otp_assist` dependency, starts for card payments only, and can be turned off per payment with `otp_assist: false` (`Razorpay.OPTION_OTP_ASSIST`). Ignored on iOS and never sent to the Razorpay API.
+- Android: opt-in OTP Assist (SMS auto-fill of the bank OTP) on the payment WebView, provided by the separate `razorpay_flutter_otp_assist` package. This plugin has no dependency on it: when the app includes the package and calls `RazorpayOtpAssist.startSmsListener()` before `submit`, the payment screen starts OTP Assist for that one payment and releases it when the screen closes. Without the package, nothing changes.
 - Fixed iOS Amazon Pay wallet / PayLater payments not returning to checkout after OTP or insufficient-balance top-up:
   - Forward `WKNavigationDelegate.decidePolicyFor` to the SDK so `amazon.in` navigations are handed to the Amazon Pay SDK instead of loading in the webview.
   - Initialise the SDK with the Amazon Pay plugin (when the `razorpay-apay-wallet-paylater` pod is present) so it is available to the payment flow, not only to linking.
