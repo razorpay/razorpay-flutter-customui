@@ -44,7 +44,14 @@ public class RazorpayDelegate implements ActivityResultListener {
 
     private Activity activity;
     private Result pendingResult;
-    private Map<Object, Object> pendingReply;
+    // Payment callbacks outlive the host Activity and must never share a slot
+    // with getPaymentMethods or other asynchronous SDK calls.
+    static final class Checkout {
+        Result result;
+        Map<Object, Object> pendingReply;
+    }
+
+    private final Checkout checkout;
     private Razorpay razorpay;
     private String key;
 
@@ -59,7 +66,12 @@ public class RazorpayDelegate implements ActivityResultListener {
     private static final int UNKNOWN_ERROR = 100;
 
     public RazorpayDelegate(Activity activity) {
+        this(activity, new Checkout());
+    }
+
+    RazorpayDelegate(Activity activity, Checkout checkout) {
         this.activity = activity;
+        this.checkout = checkout;
     }
 
     void init(String key, Result result) {
@@ -69,14 +81,22 @@ public class RazorpayDelegate implements ActivityResultListener {
     }
 
     void submit(final JSONObject payload, Result result) {
-        this.pendingResult = result;
+        if (checkout.result != null) {
+            // A second tap must not start a second payment or complete the first.
+            OtpAssistBridge.disarm();
+            result.success(null);
+            return;
+        }
+        checkout.result = result;
         Intent intent = new Intent(activity, RazorpayPaymentActivity.class);
         intent.putExtra(Constants.OPTIONS, payload.toString());
         intent.putExtra("FRAMEWORK", "flutter");
-        activity.startActivityForResult(
-            intent,
-            RazorpayPaymentActivity.RZP_REQUEST_CODE
-        );
+        try {
+            activity.startActivityForResult(intent, RazorpayPaymentActivity.RZP_REQUEST_CODE);
+        } catch (RuntimeException e) {
+            OtpAssistBridge.disarm();
+            onPaymentError(UNKNOWN_ERROR, "Could not open checkout.", new JSONObject());
+        }
     }
 
     void callNativeIntent(String value, Result result) {
@@ -263,23 +283,19 @@ public class RazorpayDelegate implements ActivityResultListener {
     }
 
     private void sendReply(HashMap<Object, Object> data) {
-        if (pendingResult != null) {
-            pendingResult.success(data);
-            pendingResult = null; // Clear the result after sending to prevent double replies
-            pendingReply = null;
+        Result result = checkout.result;
+        checkout.result = null;
+        if (result != null) {
+            checkout.pendingReply = null;
+            result.success(data);
         } else {
-            pendingReply = data;
+            checkout.pendingReply = data;
         }
     }
 
     public void resync(Result result) {
-        Log.d("flutter","resync triggered");
-        if (pendingReply != null) {
-            result.success(pendingReply);
-            pendingReply = null;
-        } else {
-            result.success(null);
-        }
+        result.success(checkout.pendingReply);
+        checkout.pendingReply = null;
     }
 
     public void setPaymentID(String value, Result result) {
@@ -296,12 +312,6 @@ public class RazorpayDelegate implements ActivityResultListener {
         String razorpayPaymentId,
         JSONObject paymentData
     ) {
-//        if (pendingResult == null) {
-//            // Reply already sent or no pending result
-//            // we're not sure if the response was sent already due to process death, so we'll call
-//            return;
-//        }
-
         try {
             HashMap<Object, Object> reply = new HashMap<>();
             reply.put("type", CODE_PAYMENT_SUCCESS);
@@ -338,11 +348,6 @@ public class RazorpayDelegate implements ActivityResultListener {
         String description,
         JSONObject paymentDataJson
     ) {
-//        if (pendingResult == null) {
-//            // Reply already sent or no pending result
-//            return;
-//        }
-
         HashMap<Object, Object> reply = new HashMap<>();
         reply.put("type", CODE_PAYMENT_ERROR);
 
@@ -361,11 +366,16 @@ public class RazorpayDelegate implements ActivityResultListener {
         int resultCode,
         Intent data
     ) {
-        if (
-            requestCode == RazorpayPaymentActivity.RZP_REQUEST_CODE &&
-            resultCode == RazorpayPaymentActivity.RZP_RESULT_CODE
-        ) {
-            onLocalActivityResult(requestCode, resultCode, data);
+        if (requestCode == RazorpayPaymentActivity.RZP_REQUEST_CODE) {
+            if (resultCode == RazorpayPaymentActivity.RZP_RESULT_CODE && data != null) {
+                onLocalActivityResult(requestCode, resultCode, data);
+            } else {
+                onPaymentError(
+                    UNKNOWN_ERROR,
+                    "Checkout closed without a result. Check payment status before retrying.",
+                    new JSONObject()
+                );
+            }
         } else if (razorpay != null && razorpay.amazonPayWallet != null) {
             razorpay.onActivityResult(requestCode, resultCode, data);
         }

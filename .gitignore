@@ -1,0 +1,11 @@
+# Flutter and Dart
+.dart_tool/
+.fvm/
+build/
+.flutter-plugins-dependencies
+
+__pycache__/
+*.pyc
+local.properties
+.DS_Store
+example/ios/Flutter/ephemeral/

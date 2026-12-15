@@ -131,6 +131,29 @@ A detailed list of options can be found [here](https://razorpay.com/docs/payment
 _razorpay.submit(options);
 ```
 
+### Android: OTP Assist (opt-in SMS auto-fill)
+
+Add [`razorpay_flutter_otp_assist`](https://pub.dev/packages/razorpay_flutter_otp_assist) to **your app** (this plugin does not depend on it) and arm it right before each payment you want assisted:
+
+```dart
+try {
+  await RazorpayOtpAssist.startSmsListener().timeout(const Duration(seconds: 1));
+} on Exception {
+  // Continue checkout with manual OTP entry.
+}
+_razorpay.submit(options);
+```
+
+The payment screen then starts OTP Assist on its WebView, forwards the SMS-consent result to it, and releases it when the screen closes. The request is consumed by one payment, so call it again for the next one. Without the package, or without the call, behaviour is unchanged. Ignored on iOS.
+
+If `submit()` fails validation before checkout opens, it clears the pending request before reporting the error. Call `startSmsListener()` again if you want assistance on the retry.
+
+Android keeps the checkout open during rotation and resizing. If the activity is recreated, the SDK wrapper attempts to restore the card page from in-memory WebView history. OTP assistance may end, so the customer can enter the OTP manually. If the page cannot be restored, check payment status before retrying. The plugin never calls `submit()` again automatically.
+
+Register plugins with `GeneratedPluginRegistrant.registerWith(flutterEngine)` (the default). An app that overrides `configureFlutterEngine` and adds only `RazorpayPlugin` by hand never attaches the otp-assist plugin, so arming silently does nothing.
+
+See the [sample app](example/README.md) to run the Android checkout and inspect the OTP Assist flow.
+
 ## Troubleshooting
 
 ### Enabling Bitcode

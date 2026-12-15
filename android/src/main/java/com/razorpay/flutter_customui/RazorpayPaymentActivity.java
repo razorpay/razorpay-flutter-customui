@@ -2,15 +2,15 @@ package com.razorpay.flutter_customui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
 import android.webkit.WebView;
-import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -18,7 +18,8 @@ import androidx.core.view.WindowInsetsCompat;
 import com.razorpay.PaymentData;
 import com.razorpay.PaymentResultWithDataListener;
 import com.razorpay.Razorpay;
-import java.util.Map;
+import com.razorpay.RazorpayWebChromeClient;
+import com.razorpay.RazorpayWebViewClient;
 import org.json.JSONObject;
 
 public class RazorpayPaymentActivity
@@ -31,9 +32,9 @@ public class RazorpayPaymentActivity
     private static final String TAG =
         RazorpayPaymentActivity.class.getSimpleName();
     private JSONObject payload;
-    private boolean paymentSubmitted = false;
-
-    private boolean paymentAlreadySubmitted = false;
+    private boolean paymentSubmitted;
+    private boolean paymentAlreadySubmitted;
+    private String key;
     public static final int RZP_REQUEST_CODE = 62442;
     public static final int RZP_RESULT_CODE = 62443;
     public static final int RZP_USER_BACK_PRESSED_ERROR_CODE = 5;
@@ -80,32 +81,82 @@ public class RazorpayPaymentActivity
             }
         }
 
-        initRazorpay();
-        createWebView();
-
         paymentAlreadySubmitted =
             savedInstanceState != null &&
             savedInstanceState.getBoolean("paymentSubmitted", false);
-//        boolean intentExtrasMissing = this.getIntent().getExtras() == null;
-
-        // Skip re-submitting if this is a recreation after process death during a UPI intent
-        // (paymentAlreadySubmitted=true and intentExtrasMissing=true).
-        // Otherwise proceed normally (fresh launch or config change like rotation).
-        if (paymentAlreadySubmitted /*&& intentExtrasMissing*/) {
+        paymentSubmitted = paymentAlreadySubmitted;
+        key = getAndRemoveKeyFromOptions(payload);
+        if (key == null && savedInstanceState != null) {
+            key = savedInstanceState.getString(Constants.KEY_ID);
+        }
+        initRazorpay();
+        createWebView();
+        if (paymentAlreadySubmitted) {
+            // External payment apps resume via onActivityResult. Never resubmit
+            // an existing transaction or consume a new OTP request on recreation.
+            if (isCardPayment() && !restoreCardPage()) {
+                returnErrorCallback(
+                    RZP_UNKNOWN_ERROR_CODE,
+                    "Checkout could not be restored. Check payment status before retrying.",
+                    new PaymentData()
+                );
+            }
             return;
         }
+        OtpAssistBridge.attach(this, razorpay, webview);
         sendRequest();
-
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         Log.d("flutter","onSaveInstanceState triggered");
         super.onSaveInstanceState(outState);
-        if (payload != null) {
+        outState.putString(Constants.KEY_ID, key);
+        if (paymentSubmitted && isCardPayment()) {
+            // No card number or CVV is needed to resume an existing page.
+            outState.putString(Constants.OPTIONS, "{\"method\":\"card\"}");
+        } else if (payload != null) {
             outState.putString(Constants.OPTIONS, payload.toString());
         }
         outState.putBoolean("paymentSubmitted", paymentSubmitted);
+    }
+
+    private boolean isCardPayment() {
+        return payload != null && "card".equalsIgnoreCase(payload.optString("method"));
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        // Keep navigation history in memory only. Never retain an Activity or
+        // WebView, or write bank pages to Android's persisted instance state.
+        if (!paymentSubmitted || !isCardPayment() || webview == null) return null;
+        Bundle history = new Bundle();
+        try {
+            WebBackForwardList pages = webview.saveState(history);
+            WebHistoryItem current = pages == null ? null : pages.getCurrentItem();
+            // Never restore the SDK's initial auto-posting HTML document.
+            if (current == null || current.getUrl() == null ||
+                !current.getUrl().startsWith("https://") ||
+                (current.getOriginalUrl() != null && current.getOriginalUrl().startsWith("data:"))) {
+                return null;
+            }
+            return history;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private boolean restoreCardPage() {
+        Object history = getLastNonConfigurationInstance();
+        if (!(history instanceof Bundle)) return false;
+        try {
+            // The SDK normally installs these clients during submit().
+            webview.setWebViewClient(new RazorpayWebViewClient(razorpay));
+            webview.setWebChromeClient(new RazorpayWebChromeClient(razorpay));
+            return webview.restoreState((Bundle) history) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private String getAndRemoveKeyFromOptions(JSONObject payload) {
@@ -120,7 +171,6 @@ public class RazorpayPaymentActivity
     }
 
     private void initRazorpay() {
-        String key = getAndRemoveKeyFromOptions(payload);
         if (key == null) {
             razorpay = new Razorpay(this);
         } else {
@@ -231,6 +281,10 @@ public class RazorpayPaymentActivity
         Intent data
     ) {
         super.onActivityResult(requestCode, resultCode, data);
+        // SMS consent result (incl. cancellation with null data) goes to the OTP Assist session.
+        if (OtpAssistBridge.onActivityResult(this, requestCode, resultCode, data)) {
+            return;
+        }
         if (razorpay != null) {
             if (paymentAlreadySubmitted && data == null) {
                 try {
@@ -297,5 +351,11 @@ public class RazorpayPaymentActivity
         );
         this.setResult(RZP_RESULT_CODE, returnIntent);
         this.finish();
+    }
+
+    @Override
+    protected void onDestroy() {
+        OtpAssistBridge.release(this);
+        super.onDestroy();
     }
 }

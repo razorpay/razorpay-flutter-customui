@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:eventify/eventify.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'amazon_pay.dart';
 
@@ -115,6 +117,21 @@ class Razorpay {
     Map<String, dynamic> validationResult = _validateOptions(options);
 
     if (!validationResult['success']) {
+      // No payment Activity will consume the request. Clear it before a
+      // merchant can retry from the error callback.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _channel
+              .invokeMethod<void>('disarmOtpAssist')
+              .timeout(const Duration(seconds: 1));
+        } on TimeoutException {
+          // The merchant must still get the validation error.
+        } on MissingPluginException {
+          // Older native implementations don't expose this method.
+        } on PlatformException {
+          // Cleanup must not replace the validation error.
+        }
+      }
       _handleResult({
         'type': _CODE_PAYMENT_ERROR,
         'data': {
@@ -126,7 +143,8 @@ class Razorpay {
     }
 
     var response = await _channel.invokeMethod('submit', options);
-    _handleResult(response);
+    // Android ignores a duplicate submit while the first checkout is open.
+    if (response != null) _handleResult(response);
   }
 
   payWithCred(Map<String, dynamic> options) async {

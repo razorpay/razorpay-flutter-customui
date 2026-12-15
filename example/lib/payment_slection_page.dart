@@ -1,27 +1,27 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter_customui/razorpay_flutter_customui.dart';
+import 'package:razorpay_flutter_otp_assist/razorpay_flutter_otp_assist.dart';
 import 'package:razorpay_flutter_customui_example/models/card_info_model.dart';
 
 enum PaymentMethods { card, upi, nb, wallet, vas }
 
 class PaymentSelectionPage extends StatefulWidget {
+  const PaymentSelectionPage({required this.purchaseKey});
+
+  final String purchaseKey;
+
   @override
   _PaymentSelectionPageState createState() => _PaymentSelectionPageState();
 }
 
 class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
+  String get purchaseKey => widget.purchaseKey;
+
   String selectedPaymentType = 'CARD';
   PaymentMethods selectedMethod = PaymentMethods.card;
   CardInfoModel? cardInfoModel;
-  // Override at run time with --dart-define=PURCHASE_KEY=rzp_xxx (e.g. a key with UPI enabled).
-  String key = const String.fromEnvironment('PURCHASE_KEY', defaultValue: "rzp_test_1DP5mmOlF5G5ag");
   String? availableUpiApps;
   bool showUpiApps = false;
-
-  //rzp_test_1DP5mmOlF5G5ag  ---> Debug Key
-  //rzp_live_6KzMg861N1GUS8  ---> Live Key
-  //rzp_live_cepk1crIu9VkJU  ---> Pay with Cred
 
   Map<String, dynamic>? netBankingOptions;
   Map<String, dynamic>? walletOptions;
@@ -31,19 +31,44 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
   List<NetBankingModel>? netBankingList;
   List<WalletModel>? walletsList;
   late Razorpay _razorpay;
+
+  // Dummy Razorpay *test* card, prefilled only for test keys. Live keys start empty (type your own card).
+  static const _dummyCard = <String, String>{
+    'number': '4111111111111111', 'expiry': '12/30', 'cvv': '123',
+    'name': 'Test User', 'phone': '9999999999', 'email': 'test@example.com',
+  };
+  late final bool _useDummy = purchaseKey.startsWith('rzp_test_');
+  String _d(String k) => _useDummy ? _dummyCard[k]! : '';
+  late final _cNumber = TextEditingController(text: _d('number'));
+  late final _cExpiry = TextEditingController(text: _d('expiry'));
+  late final _cCvv = TextEditingController(text: _d('cvv'));
+  late final _cName = TextEditingController(text: _d('name'));
+  late final _cPhone = TextEditingController(text: _d('phone'));
+  late final _cEmail = TextEditingController(text: _d('email'));
   Map<String, dynamic>? commonPaymentOptions;
 
   @override
   void initState() {
     cardInfoModel = CardInfoModel();
+    if (_useDummy) {
+      final e = _dummyCard['expiry']!.split('/');
+      cardInfoModel!
+        ..cardNumber = _dummyCard['number']
+        ..expiryMonth = e.first
+        ..expiryYear = e.last
+        ..cvv = _dummyCard['cvv']
+        ..cardHolderName = _dummyCard['name']
+        ..mobileNumber = _dummyCard['phone']
+        ..email = _dummyCard['email'];
+    }
     _razorpay = Razorpay();
     _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
     _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
-    _razorpay.initilizeSDK(key);
+    _razorpay.initilizeSDK(purchaseKey);
     fetchAllPaymentMethods();
 
     netBankingOptions = {
-      'key': key,
+      'key': purchaseKey,
       'amount': 100,
       'currency': 'INR',
       'email': 'ramprasad179@gmail.com',
@@ -52,7 +77,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
     };
 
     walletOptions = {
-      'key': key,
+      'key': purchaseKey,
       'amount': 100,
       'currency': 'INR',
       'email': 'ramprasad179@gmail.com',
@@ -63,6 +88,27 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
     commonPaymentOptions = {};
 
     super.initState();
+  }
+
+  bool _submitting = false;
+
+  Future<void> _submit(Map<String, dynamic> options) async {
+    if (_submitting) return;
+    _submitting = true;
+    try {
+      if (options['method'] == 'card') {
+        try {
+          await RazorpayOtpAssist.startSmsListener()
+              .timeout(const Duration(seconds: 1));
+        } on Exception {
+          // Manual OTP entry must remain available if assistance is unavailable.
+        }
+      }
+      if (!mounted) return;
+      await _razorpay.submit(options);
+    } finally {
+      _submitting = false;
+    }
   }
 
   fetchAllPaymentMethods() {
@@ -153,8 +199,14 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
 
   @override
   void dispose() {
-    super.dispose();
+    _cNumber.dispose();
+    _cExpiry.dispose();
+    _cCvv.dispose();
+    _cName.dispose();
+    _cPhone.dispose();
+    _cEmail.dispose();
     _razorpay.clear();
+    super.dispose();
   }
 
   @override
@@ -286,7 +338,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
           onTap: () {
             walletOptions?['wallet'] = walletsList?[item].walletName;
             if (walletOptions != null) {
-              _razorpay.submit(walletOptions!);
+              _submit(walletOptions!);
             }
           },
         );
@@ -304,7 +356,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
           onTap: () {
             netBankingOptions?['bank'] = netBankingList?[item].bankKey;
             if (netBankingOptions != null) {
-              _razorpay.submit(netBankingOptions!);
+              _submit(netBankingOptions!);
             }
           },
         );
@@ -374,7 +426,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       return;
                     }
                     var options = {
-                      'key': key,
+                      'key': purchaseKey,
                       'amount': 100,
                       'currency': 'INR',
                       'email': 'ramprasad179@gmail.com',
@@ -383,7 +435,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       '_[flow]': 'intent',
                       'upi_app_package_name': upiApp,
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Intent Flow')),
               ElevatedButton(
@@ -399,7 +451,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
 
                     FocusScope.of(context).unfocus();
                     var options = {
-                      'key': key,
+                      'key': purchaseKey,
                       'amount': 100,
                       'currency': 'INR',
                       'email': 'ramprasad179@gmail.com',
@@ -408,7 +460,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       'vpa': upiNumber,
                       '_[flow]': 'collect',
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Collect Flow'))
             ],
@@ -450,6 +502,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cNumber,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Card Number',
@@ -467,6 +520,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cExpiry,
                           textAlign: TextAlign.center,
                           decoration: InputDecoration(
                             hintText: '12/23',
@@ -483,6 +537,8 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cCvv,
+                        obscureText: true,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: '***',
@@ -499,6 +555,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cName,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Card Holder Name',
@@ -516,6 +573,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cPhone,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Mobile Number',
@@ -533,6 +591,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                     SizedBox(width: 8.0),
                     Flexible(
                       child: TextField(
+                        controller: _cEmail,
                         textAlign: TextAlign.center,
                         decoration: InputDecoration(
                           hintText: 'Email-ID',
@@ -559,7 +618,7 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       return;
                     }
                     var options = {
-                      'key': key,
+                      'key': purchaseKey,
                       'amount': 100,
                       "card[cvv]": cardInfoModel?.cvv,
                       "card[expiry_month]": cardInfoModel?.expiryMonth,
@@ -572,50 +631,14 @@ class _PaymentSelectionPageState extends State<PaymentSelectionPage> {
                       'description': 'Fine T-Shirt',
                       "method": "card"
                     };
-                    _razorpay.submit(options);
+                    _submit(options);
                   },
                   child: Text('Submit'),
                 ),
-                ElevatedButton(
-                    onPressed: () async {
-                      /* print('Pay With Cred Tapped');
-                      final paymentMethods = await _razorpay.getPaymentMethods();
-                      print('Payment Methods Retrievend: $paymentMethods'); */
-
-                      var options = {
-                        'key': key,
-                        'amount': 100,
-                        'currency': 'INR',
-                        'email': 'ramprasad179@gmail.com',
-                        'app_present': 0,
-                        'contact': '9663976539',
-                        'method': 'app',
-                        'provider': 'cred',
-                        // 'callback_url': 'flutterCustomUI://'
-                      };
-                      // _razorpay.submit(options);
-                      // String logo = await _razorpay.getBankLogoUrl("UTIB");
-                      // print(logo);
-                      /* final isvalidVpa = await _razorpay.isValidVpa('9663976539@upi');
-                      print(isvalidVpa); */
-
-                      /* final supportedUpiApps =
-                          await _razorpay.getAppsWhichSupportUpi();
-                      print(supportedUpiApps); */
-
-                      /* final cardNetwork =
-                          await _razorpay.getCardsNetwork("4111111111111111");
-                      print(cardNetwork); */
-
-                      /* final walletLogo 
-                          await _razorpay.getWalletLogoUrl('paytm');
-                      print('Wallet URL : $walletLogo'); */
-
-                      /* final length =
-                          await _razorpay.getCardNetworkLength('VISA');
-                      print(length); */
-                    },
-                    child: Text('Pay With Cred (Collect FLow)'))
+                const ElevatedButton(
+                  onPressed: null,
+                  child: Text('Pay with CRED (Collect)'),
+                ),
               ],
             )
           ],
