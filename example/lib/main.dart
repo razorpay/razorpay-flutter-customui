@@ -7,6 +7,10 @@ void main() {
 }
 
 class MyApp extends StatefulWidget {
+  const MyApp({this.purchaseKey = const String.fromEnvironment('PURCHASE_KEY')});
+
+  final String purchaseKey;
+
   @override
   _MyAppState createState() => _MyAppState();
 }
@@ -19,12 +23,16 @@ class _MyAppState extends State<MyApp> {
       theme: ThemeData(
         primarySwatch: Colors.blue,
       ),
-      home: MyHomePage(),
+      home: MyHomePage(purchaseKey: widget.purchaseKey),
     );
   }
 }
 
 class MyHomePage extends StatefulWidget {
+  const MyHomePage({required this.purchaseKey});
+
+  final String purchaseKey;
+
   @override
   _MyHomePageState createState() => _MyHomePageState();
 }
@@ -32,6 +40,7 @@ class MyHomePage extends StatefulWidget {
 class _MyHomePageState extends State<MyHomePage> {
   @override
   Widget build(BuildContext context) {
+    final purchaseKey = widget.purchaseKey;
     return Scaffold(
       backgroundColor: Colors.blue.shade300,
       body: Container(
@@ -83,7 +92,11 @@ class _MyHomePageState extends State<MyHomePage> {
                       ),
                       SizedBox(height: 6.0),
                       Text(
-                        'This is a real transaction',
+                        purchaseKey.isEmpty
+                            ? 'Set --dart-define=PURCHASE_KEY=<key_id>'
+                            : purchaseKey.startsWith('rzp_test_')
+                                ? 'Test payment'
+                                : 'This is a real transaction',
                         style: TextStyle(
                           fontStyle: FontStyle.italic,
                           fontSize: 12.0,
@@ -92,18 +105,17 @@ class _MyHomePageState extends State<MyHomePage> {
                       ),
                       SizedBox(height: 16.0),
                       ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (builder) {
-                                return PaymentSelectionPage();
-                              },
-                            ),
-                          );
-                        },
+                        onPressed: purchaseKey.isEmpty
+                            ? null
+                            : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PaymentSelectionPage(
+                                      purchaseKey: purchaseKey,
+                                    ),
+                                  ),
+                                ),
                         child: Text('Purchase'),
-
                       ),
                       ElevatedButton(
                         onPressed: () {

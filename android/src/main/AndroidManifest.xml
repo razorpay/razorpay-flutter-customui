@@ -53,8 +53,10 @@
         </intent>
     </queries>
     <application>
-        <activity 
+        <!-- Keep the live bank page and SDK session across display and keyboard changes. -->
+        <activity
             android:name=".RazorpayPaymentActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
         </activity>

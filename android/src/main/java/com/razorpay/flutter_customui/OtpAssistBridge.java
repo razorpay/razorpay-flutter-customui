@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.util.Log;
 import android.webkit.WebView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 
 /**
@@ -23,6 +24,8 @@ final class OtpAssistBridge {
     private static final String CLASS = "com.razorpay.razorpay_flutter_otp_assist.OtpAssistWebView";
 
     private static final Class<?> BRIDGE = lookup();
+    // The plugin has a single session. Activity callbacks run on the main thread.
+    private static WeakReference<Activity> owner = new WeakReference<>(null);
 
     private OtpAssistBridge() {}
 
@@ -34,23 +37,35 @@ final class OtpAssistBridge {
         }
     }
 
-    /** Consumes a pending request armed from Dart. True if assistance started on [webView]. */
-    static boolean attach(Activity activity, Object razorpay, WebView webView) {
-        return Boolean.TRUE.equals(call("attach",
+    /** Record the owner only if this WebView started assistance. */
+    static void attach(Activity activity, Object razorpay, WebView webView) {
+        boolean started = Boolean.TRUE.equals(call("attach",
                 new Class<?>[]{Activity.class, Object.class, WebView.class},
                 activity, razorpay, webView));
+        if (started) owner = new WeakReference<>(activity);
     }
 
     /** Forwards an activity result (SMS consent, including cancellation with null data). */
-    static boolean onActivityResult(int requestCode, int resultCode, Intent data) {
+    static boolean onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+        if (owner.get() != activity) return false;
         return Boolean.TRUE.equals(call("onActivityResult",
                 new Class<?>[]{int.class, int.class, Intent.class},
                 requestCode, resultCode, data));
     }
 
-    /** Checkout teardown: resets the session and clears pending activation. */
-    static void release() {
-        call("release", new Class<?>[0]);
+    /** Drop only the pending request when validation prevents checkout from starting. */
+    static void disarm() {
+        call("disarm", new Class<?>[0]);
+    }
+
+    /** A previous checkout can be destroyed after the merchant has already retried. */
+    static void release(Activity activity) {
+        if (owner.get() != activity) return;
+        owner.clear();
+        // arm() already reset the previous session. Leave the next request intact.
+        if (!Boolean.TRUE.equals(call("isArmed", new Class<?>[0]))) {
+            call("release", new Class<?>[0]);
+        }
     }
 
     private static Object call(String name, Class<?>[] types, Object... args) {

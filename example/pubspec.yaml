@@ -23,10 +23,7 @@ dependencies:
 
   # Opt-in SMS OTP autofill for the payment WebView. The Custom UI plugin picks up its native
   # bridge by reflection, so the plugin itself has no dependency on it; only apps that want it add it.
-  razorpay_flutter_otp_assist:
-    git:
-      url: https://github.com/razorpay/razorpay-flutter-otp-assist.git
-      ref: feat/initial-otp-assist-plugin
+  razorpay_flutter_otp_assist: 1.0.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.

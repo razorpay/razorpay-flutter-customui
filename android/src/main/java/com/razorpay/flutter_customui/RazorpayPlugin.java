@@ -32,6 +32,7 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   /// when the Flutter Engine is detached from the Activity
 
   private RazorpayDelegate razorpayDelegate;
+  private final RazorpayDelegate.Checkout checkout = new RazorpayDelegate.Checkout();
   private ActivityPluginBinding pluginBinding;
   private MethodChannel channel;
 
@@ -47,6 +48,13 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
 
   @Override
   public void onMethodCall(@NonNull MethodCall call, @NonNull final Result result) {
+    // A pending request can be cleared even while the Activity is detached.
+    if ("disarmOtpAssist".equals(call.method)) {
+      OtpAssistBridge.disarm();
+      result.success(null);
+      return;
+    }
+
     if (razorpayDelegate == null) {
       result.error("UNAVAILABLE", "RazorpayDelegate not initialized", null);
       return;
@@ -134,6 +142,8 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+    checkout.result = null;
+    checkout.pendingReply = null;
     channel.setMethodCallHandler(null);
     channel = null;
   }
@@ -141,7 +151,7 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   @RequiresApi(api = Build.VERSION_CODES.KITKAT)
   @Override
   public void onAttachedToActivity(ActivityPluginBinding activityPluginBinding) {
-    this.razorpayDelegate = new RazorpayDelegate(activityPluginBinding.getActivity());
+    this.razorpayDelegate = new RazorpayDelegate(activityPluginBinding.getActivity(), checkout);
     this.pluginBinding = activityPluginBinding;
     activityPluginBinding.addActivityResultListener(razorpayDelegate);
   }

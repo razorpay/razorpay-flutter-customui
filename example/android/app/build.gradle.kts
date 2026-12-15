@@ -18,10 +18,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.razorpay.flutter_customui_example"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -37,17 +34,17 @@ android {
     }
 }
 
-
-
-dependencies {
-    // Same native SDK razorpay_flutter_customui drives the payment WebView with.
-    implementation("com.razorpay:customui:3.9.22")
-    implementation("androidx.core:core-ktx:1.9.0")
-    // OTP Assist arrives through the razorpay_flutter_otp_assist plugin (its OtpAssistWebView bridge).
-    // otp-assist's layouts need AppCompat resources.
-    implementation("androidx.appcompat:appcompat:1.6.1")
-}
-
 flutter {
     source = "../.."
+}
+
+android.testOptions.unitTests.isIncludeAndroidResources = true
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.mockito:mockito-core:5.11.0")
+    // The tests mock the SDK and exercise both Flutter plugins locally.
+    testImplementation("com.razorpay:customui:3.9.22")
+    testImplementation("com.razorpay:amazonpay-wallet-paylater:1.0.0")
 }

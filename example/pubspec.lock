@@ -146,11 +146,10 @@ packages:
   razorpay_flutter_otp_assist:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "feat/initial-otp-assist-plugin"
-      resolved-ref: e1f2101ca54f565f3ae39d616a29fa79beb50af0
-      url: "https://github.com/razorpay/razorpay-flutter-otp-assist.git"
-    source: git
+      name: razorpay_flutter_otp_assist
+      sha256: "06561a4ef6cb6b90274b2a83c8c7c4533f591c033b111d376dbcc02686e2c17e"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.0"
   sky_engine:
     dependency: transitive

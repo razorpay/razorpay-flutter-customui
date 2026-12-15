@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:razorpay_flutter_customui/razorpay_flutter_customui.dart';
@@ -19,6 +20,61 @@ void main() {
 
   test('getPlatformVersion', () async {
     // expect(await RazorpayFlutterCustomui.platformVersion, '42');
+  });
+
+  group('submit validation', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('disarms OTP Assist before reporting an error and allows a plain retry',
+        () async {
+      final calls = <String>[];
+      channel.setMockMethodCallHandler((call) async {
+        if (call.method == 'resync') return null;
+        if (call.method == 'disarmOtpAssist') {
+          await Future<void>.delayed(Duration.zero);
+        }
+        calls.add(call.method);
+        if (call.method == 'submit') return {'type': 0, 'data': {}};
+        return null;
+      });
+
+      final razorpay = Razorpay();
+      razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, (response) {
+        expect(response['data']['code'], Razorpay.INVALID_OPTIONS);
+        calls.add('error');
+      });
+
+      await razorpay.submit({});
+      await razorpay.submit({'key': 'rzp_test_key'});
+      expect(calls, ['disarmOtpAssist', 'error', 'submit']);
+    });
+
+    test('preserves the validation error if native cleanup fails', () async {
+      channel.setMockMethodCallHandler((call) async {
+        if (call.method == 'resync') return null;
+        throw PlatformException(code: 'UNAVAILABLE');
+      });
+      final razorpay = Razorpay();
+      Map<dynamic, dynamic>? error;
+      razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, (response) {
+        error = response;
+      });
+
+      await razorpay.submit({'key': null});
+      expect(error?['data']['code'], Razorpay.INVALID_OPTIONS);
+    });
+
+    test('skips Android cleanup on iOS', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final calls = <String>[];
+      channel.setMockMethodCallHandler((call) async {
+        calls.add(call.method);
+        return null;
+      });
+      await Razorpay().submit({});
+      expect(calls, isEmpty);
+    });
   });
 
   test('on() default (unwrapData: false) delivers the raw {type, data} envelope', () async {
