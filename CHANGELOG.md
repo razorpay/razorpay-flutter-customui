@@ -1,4 +1,4 @@
-## Unreleased
+## 1.6.0
 
 - Android: opt-in OTP Assist (SMS auto-fill of the bank OTP) on the payment WebView, provided by the separate `razorpay_flutter_otp_assist` package. This plugin has no dependency on it: when the app includes the package and calls `RazorpayOtpAssist.startSmsListener()` before `submit`, the payment screen starts OTP Assist for that one payment and releases it when the screen closes. Without the package, nothing changes.
 - Fixed iOS Amazon Pay wallet / PayLater payments not returning to checkout after OTP or insufficient-balance top-up:
@@ -10,6 +10,10 @@
 - iOS: requires `razorpay-core-pod` 1.0.8 or later.
 - Apps that override `application(_:open:options:)` must call `super` so plugins receive URL callbacks (needed for the Amazon Pay redirect).
 - Fixed Android checkout drawing under the status bar, navigation bar and keyboard on Android 15+ (apps targeting SDK 35+ are edge-to-edge). This cut off the bottom of the UPI "No UPI apps found" / app selector sheets and the top of payment pages. The payment screen is now padded by the system bar, display cutout and keyboard insets; no change on Android 14 and lower.
+
+## 1.5.1
+
+- iOS now depends on `razorpay-customui-pod` `~> 2.2.3` (Custom UI SDK 2.2.x).
 
 ## 1.5.0
 
