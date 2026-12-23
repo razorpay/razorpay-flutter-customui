@@ -154,6 +154,43 @@ Register plugins with `GeneratedPluginRegistrant.registerWith(flutterEngine)` (t
 
 See the [sample app](example/README.md) to run the Android checkout and inspect the OTP Assist flow.
 
+### iOS: Apple Pay (opt-in)
+
+Add the Apple Pay plugin pod to **your app's** `ios/Podfile` (this plugin does not depend on it), then run `pod install`:
+
+```ruby
+pod 'razorpay-applepay-pod'
+```
+
+In Xcode, add the **Apple Pay** capability to the Runner target with the merchant identifier registered with Razorpay. Apple Pay needs a live key with Apple Pay enabled and a real device with a supported card in Apple Wallet.
+
+Show the Apple Pay button only when `canMakePayment()` returns `true`. It returns `false` on Android, before `initilizeSDK`, and when the pod is not installed.
+
+```dart
+_razorpay.initilizeSDK('rzp_live_xxx');
+final canPay = await _razorpay.applePay.canMakePayment();
+```
+
+Pay through `submit` with `method: 'card'` and `app.name: 'apple_pay'`. `merchant_identifier` must match the one in your app's Apple Pay capability:
+
+```dart
+_razorpay.submit({
+  'key': 'rzp_live_xxx',
+  'amount': 100,
+  'currency': 'INR',
+  'order_id': 'order_xxx',
+  'email': 'customer@example.com',
+  'contact': '9999999999',
+  'method': 'card',
+  'app': {
+    'name': 'apple_pay',
+    'apple_pay': {'merchant_identifier': 'merchant.com.yourcompany'},
+  },
+});
+```
+
+Apple's payment sheet opens instead of the checkout screen, and the result arrives on `EVENT_PAYMENT_SUCCESS` / `EVENT_PAYMENT_ERROR` as for any other payment. Apple Pay can be used alongside the Amazon Pay pod.
+
 ## Troubleshooting
 
 ### Enabling Bitcode

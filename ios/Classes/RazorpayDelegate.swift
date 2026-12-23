@@ -15,6 +15,9 @@ class RazorpayDelegate: NSObject {
     // the shared pendingResult which can be overwritten by concurrent utility calls.
     var amazonPayResult: FlutterResult?
 
+    /// Nil when the app has not added the razorpay-applepay-pod pod. Kept across payments.
+    private lazy var applePayPlugin: ApplePayPlugin? = RazorpayDelegate.makeApplePayPlugin()
+
     /// Scene-aware key window. `UIApplication.shared.keyWindow` is nil on iOS 13+ for many apps.
     private static func keyWindow() -> UIWindow? {
         if #available(iOS 13.0, *) {
@@ -48,14 +51,31 @@ class RazorpayDelegate: NSObject {
         isPaymentInProgress = true
         pendingResult = result
         let key = options["key"] as? String ?? ""
+        let isApplePay = Self.isApplePayPayment(options)
 
-        self.initilizeSDK(withKey: key, result: result)
+        if isApplePay {
+            guard applePayPlugin != nil else {
+                let message = "Apple Pay is not available: add the razorpay-applepay-pod pod to your Podfile."
+                onPaymentError(0, description: message,
+                               andData: ["error": ["code": "DEVICE_NOT_SUPPORTED", "description": message]])
+                return
+            }
+            // A checkout set up by an earlier initilizeSDK may lack the plugin; start one that has it.
+            if razorpay?.applePay == nil {
+                razorpay = nil
+            }
+        }
+
+        self.initilizeSDK(withKey: key, result: result, forApplePay: isApplePay)
 
         var tempOptions = options
         if let isCredPayment = tempOptions["provider"] as? String, isCredPayment == "cred" {
             tempOptions["app_present"] = 0
         }
-        tempOptions["FRAMEWORK"] = "flutter"
+        // Apple Pay sends these options to create/ajax as they are; FRAMEWORK is only for the webview flow.
+        if !isApplePay {
+            tempOptions["FRAMEWORK"] = "flutter"
+        }
         tempOptions.removeValue(forKey: "key")
 
         // `initilizeSDK` creates `navController` inside `DispatchQueue.main.async`, so
@@ -63,7 +83,8 @@ class RazorpayDelegate: NSObject {
         // deprecated `keyWindow` which is often nil).
         DispatchQueue.main.async { [self] in
             self.razorpay?.authorize(tempOptions)
-            if let navCtrl = self.navController {
+            // Apple Pay shows its own sheet; the webview screen would sit empty behind it.
+            if !isApplePay, let navCtrl = self.navController {
                 navCtrl.modalPresentationStyle = .fullScreen
                 Self.topViewControllerForPresentation()?.present(navCtrl, animated: true, completion: nil)
             }
@@ -220,24 +241,32 @@ extension RazorpayDelegate {
         self.webView?.backgroundColor = UIColor.white
     }
     
-    public func initilizeSDK(withKey key: String, result: @escaping FlutterResult) {
+    public func initilizeSDK(withKey key: String, result: @escaping FlutterResult, forApplePay: Bool = false) {
             
         guard self.razorpay == nil else { return }
         
         pendingResult = result
         self.configureWebView()
         if let unwrappedWebView = self.webView {
+            // Each init starts a new analytics session, so init once with the plugin this checkout
+            // needs. The SDK keeps a plugin attached by an earlier init, so an app can link both
+            // Amazon Pay and Apple Pay.
+            //
             // If the app links the razorpay-apay-wallet-paylater pod, init through the Amazon-aware
             // initializer. It sets the plugin on BOTH SDK layers: the wrapper's `amazonPlugin`
             // (used for linking) and the inner RazorpayCustom `amazonPay` (used by decidePolicyFor
             // to hand amazon.in navigations to the Amazon SDK). Setting only the wrapper's
             // `amazonPlugin` after a plain init leaves the inner one nil, so the Amazon page loads
             // inside the webview and the user is never returned to checkout.
-            if let amazonPlugin = Self.makeAmazonPlugin() {
+            if !forApplePay, let amazonPlugin = Self.makeAmazonPlugin() {
                 // initiate(key_id:) must run before authorization, otherwise Razorpay's
                 // backend returns "Required fields in state missing" after linking.
                 amazonPlugin.initiate(key_id: key)
                 self.razorpay = RazorpayCheckout.initWithKey(key, andDelegate: self, withPaymentWebView: unwrappedWebView, amazonPlugin: amazonPlugin)
+                // Apple Pay's canMakePayment needs the key even when Amazon Pay sets up this checkout.
+                applePayPlugin?.initiate(key_id: key)
+            } else if let applePayPlugin = applePayPlugin {
+                self.razorpay = RazorpayCheckout.initWithKey(key, andDelegate: self, withPaymentWebView: unwrappedWebView, ApplePay: applePayPlugin)
             } else {
                 self.razorpay = RazorpayCheckout.initWithKey(key, andDelegate: self, withPaymentWebView: unwrappedWebView)
             }
@@ -463,5 +492,35 @@ extension RazorpayDelegate {
         typealias HandleRedirect = @convention(c) (AnyObject, Selector, NSURL, NSString) -> Bool
         let handle = unsafeBitCast(amazonPay.method(for: handleSel), to: HandleRedirect.self)
         return handle(amazonPay, handleSel, url as NSURL, (sourceApplication ?? "") as NSString)
+    }
+}
+
+// MARK: - Apple Pay
+extension RazorpayDelegate {
+
+    /// Resolves true only when this merchant has Apple Pay enabled and Apple Wallet holds a card
+    /// the merchant accepts. False when the pod is not linked or initilizeSDK has not run yet.
+    public func applePayCanMakePayment(result: @escaping FlutterResult) {
+        guard let applePayPlugin = applePayPlugin else {
+            result(false)
+            return
+        }
+        applePayPlugin.canMakePayment { canPay in
+            DispatchQueue.main.async { result(canPay) }
+        }
+    }
+
+    /// Returns the Apple Pay plugin when the razorpay-applepay-pod pod is linked, else nil.
+    static func makeApplePayPlugin() -> ApplePayPlugin? {
+        guard let entityCls = NSClassFromString("RazorpayApplePay.ApplePayEntity") as? NSObject.Type else {
+            return nil
+        }
+        return entityCls.init() as? ApplePayPlugin
+    }
+
+    /// The same check the SDK's authorize() uses to route a payment to Apple Pay.
+    static func isApplePayPayment(_ options: [String: Any]) -> Bool {
+        let app = options["app"] as? [String: Any]
+        return options["method"] as? String == "card" && app?["name"] as? String == "apple_pay"
     }
 }

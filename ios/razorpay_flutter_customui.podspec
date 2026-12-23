@@ -16,8 +16,8 @@ Pod::Spec.new do |s|
   s.platform = :ios, '10.0'
 
   # s.vendored_frameworks = 'Frameworks/Razorpay.xcframework'
-  # 1.0.8+ ships RazorpayCheckout.initWithKey(_:andDelegate:withPaymentWebView:amazonPlugin:),
-  # which the Amazon Pay wallet / PayLater flow relies on.
+  # 1.0.8+ ships the RazorpayCheckout.initWithKey overloads that take amazonPlugin: and
+  # ApplePay:, which the Amazon Pay wallet / PayLater and Apple Pay flows rely on.
   s.dependency 'razorpay-core-pod', '>= 1.0.8'
   s.dependency 'razorpay-customui-pod', '~> 2.2.3'
 

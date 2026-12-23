@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter_customui_example/amazon_pay_page.dart';
+import 'package:razorpay_flutter_customui_example/apple_pay_page.dart';
 import 'package:razorpay_flutter_customui_example/payment_slection_page.dart';
 
 void main() {
@@ -129,6 +130,19 @@ class _MyHomePageState extends State<MyHomePage> {
                           );
                         },
                         child: Text('Amazon Pay (Link & Pay)'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (builder) {
+                                return ApplePayPage();
+                              },
+                            ),
+                          );
+                        },
+                        child: Text('Apple Pay'),
                       )
                     ],
                   ),

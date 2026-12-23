@@ -1,3 +1,7 @@
+## Unreleased
+
+- iOS: opt-in Apple Pay. Add the `razorpay-applepay-pod` pod to your app, check `razorpay.applePay.canMakePayment()`, and pay through `submit` with `method: 'card'` and `app.name: 'apple_pay'`. Apple's payment sheet opens instead of the checkout screen. Without the pod, nothing changes and `canMakePayment()` returns `false`.
+
 ## 1.6.0
 
 - Android: opt-in OTP Assist (SMS auto-fill of the bank OTP) on the payment WebView, provided by the separate `razorpay_flutter_otp_assist` package. This plugin has no dependency on it: when the app includes the package and calls `RazorpayOtpAssist.startSmsListener()` before `submit`, the payment screen starts OTP Assist for that one payment and releases it when the screen closes. Without the package, nothing changes.

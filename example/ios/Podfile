@@ -37,6 +37,10 @@ target 'Runner' do
   # offer Amazon Pay add it. Also set APIKey and the amzn-$(PRODUCT_BUNDLE_IDENTIFIER) URL
   # scheme in Info.plist.
   pod 'razorpay-apay-wallet-paylater', '1.0.0'
+
+  # Apple Pay. The plugin does not bundle this pod; apps that offer Apple Pay add it. Also add the
+  # Apple Pay capability with your merchant identifier to the Runner target.
+  pod 'razorpay-applepay-pod', '~> 1.0.1'
 end
 
 post_install do |installer|
