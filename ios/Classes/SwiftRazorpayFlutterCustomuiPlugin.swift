@@ -3,6 +3,7 @@ import UIKit
 
 public class SwiftRazorpayFlutterCustomuiPlugin: NSObject, FlutterPlugin {
     
+    private var upiChannel: UPIChannel?
     private var razorpayDelegate = RazorpayDelegate()
     private static var CHANNEL_NAME = "razorpay_flutter_customui";
     
@@ -23,10 +24,17 @@ public class SwiftRazorpayFlutterCustomuiPlugin: NSObject, FlutterPlugin {
                 _ = registrarObject.perform(addSceneDelegateSel, with: instance)
             }
         }
+        instance.upiChannel = UPIChannel(registrar: registrar)
+        registrar.publish(instance)
         registrar.addMethodCallDelegate(instance, channel: channel)
         // Apps on the classic AppDelegate lifecycle get openURL here. Either path forwards Amazon
         // Pay's amzn-<bundle id>:// redirect to the Amazon SDK, so the merchant needs no AppDelegate code.
         registrar.addApplicationDelegate(instance)
+    }
+
+    public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        upiChannel?.detach()
+        upiChannel = nil
     }
 
     public func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {

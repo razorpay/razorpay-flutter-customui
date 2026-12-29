@@ -9,3 +9,6 @@ __pycache__/
 local.properties
 .DS_Store
 example/ios/Flutter/ephemeral/
+
+# Local UPI E2E entry point and test settings
+/example/lib/main_upi_local.dart

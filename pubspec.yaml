@@ -26,11 +26,16 @@ dev_dependencies:
 
 # The following section is specific to Flutter.
 flutter:
+  assets:
+    - assets/upi_loader.html
+    - assets/upi_loader.png
   plugin:
     platforms:
       android:
         package: com.razorpay.flutter_customui
         pluginClass: RazorpayPlugin
+        dartPluginClass: AndroidRecovery
+        dartFileName: src/upi/recovery/android_recovery.dart
       ios:
         pluginClass: RazorpayFlutterCustomuiPlugin
       web:

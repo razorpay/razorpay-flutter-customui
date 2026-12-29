@@ -35,6 +35,11 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   private final RazorpayDelegate.Checkout checkout = new RazorpayDelegate.Checkout();
   private ActivityPluginBinding pluginBinding;
   private MethodChannel channel;
+  private UpiBridge upi;
+  private final io.flutter.plugin.common.PluginRegistry.ActivityResultListener resultListener =
+      (requestCode, resultCode, data) ->
+          (upi != null && upi.onActivityResult(requestCode)) ||
+              (razorpayDelegate != null && razorpayDelegate.onActivityResult(requestCode, resultCode, data));
 
   @RequiresApi(api = Build.VERSION_CODES.KITKAT)
   public RazorpayPlugin() {
@@ -44,6 +49,11 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
     channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "razorpay_flutter_customui");
     channel.setMethodCallHandler(this);
+    upi = new UpiBridge(flutterPluginBinding.getApplicationContext(),
+        new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "razorpay_flutter_customui/upi"),
+        checkout, new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "razorpay_flutter_customui/recovery"),
+        flutterPluginBinding.getFlutterAssets().getAssetFilePathByName(
+            "assets/upi_loader.html", "razorpay_flutter_customui"));
   }
 
   @Override
@@ -66,6 +76,11 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
         break;
 
       case "submit":
+        if (upi != null && upi.active()) {
+          OtpAssistBridge.disarm();
+          result.success(null);
+          return;
+        }
         razorpayDelegate.submit(new JSONObject((Map<String, JSONObject>) call.arguments), result);
         break;
 
@@ -142,6 +157,8 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+    if (upi != null) upi.dispose();
+    upi = null;
     checkout.result = null;
     checkout.pendingReply = null;
     channel.setMethodCallHandler(null);
@@ -153,7 +170,11 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   public void onAttachedToActivity(ActivityPluginBinding activityPluginBinding) {
     this.razorpayDelegate = new RazorpayDelegate(activityPluginBinding.getActivity(), checkout);
     this.pluginBinding = activityPluginBinding;
-    activityPluginBinding.addActivityResultListener(razorpayDelegate);
+    if (upi != null) {
+      upi.attach(activityPluginBinding.getActivity());
+      activityPluginBinding.addOnSaveStateListener(upi);
+    }
+    activityPluginBinding.addActivityResultListener(resultListener);
   }
 
   @Override
@@ -170,7 +191,11 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   @Override
   public void onDetachedFromActivity() {
     if (pluginBinding != null) {
-      pluginBinding.removeActivityResultListener(razorpayDelegate);
+      if (upi != null) {
+        pluginBinding.removeOnSaveStateListener(upi);
+        upi.detach();
+      }
+      pluginBinding.removeActivityResultListener(resultListener);
       pluginBinding = null;
     }
     razorpayDelegate = null;

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Added an opt-in Flutter UPI Intent flow for Android and iOS. Existing checkout remains the default. See [UPI configuration and recovery](doc/upi-intent.md).
+- Updated the iOS example to use the scene lifecycle and limited legacy result resync to Android.
+
 ## 1.6.0
 
 - Android: opt-in OTP Assist (SMS auto-fill of the bank OTP) on the payment WebView, provided by the separate `razorpay_flutter_otp_assist` package. This plugin has no dependency on it: when the app includes the package and calls `RazorpayOtpAssist.startSmsListener()` before `submit`, the payment screen starts OTP Assist for that one payment and releases it when the screen closes. Without the package, nothing changes.

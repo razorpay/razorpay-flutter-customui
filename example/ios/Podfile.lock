@@ -2,12 +2,12 @@ PODS:
   - Flutter (1.0.0)
   - razorpay-apay-wallet-paylater (1.0.0)
   - razorpay-core-pod (1.0.9)
-  - razorpay-customui-pod (2.1.5):
-    - razorpay-core-pod (~> 1.0.7)
-  - razorpay_flutter_customui (1.5.0):
+  - razorpay-customui-pod (2.2.4):
+    - razorpay-core-pod (~> 1.0.9)
+  - razorpay_flutter_customui (1.6.0):
     - Flutter
     - razorpay-core-pod (>= 1.0.8)
-    - razorpay-customui-pod (~> 2.1.0)
+    - razorpay-customui-pod (~> 2.2.3)
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
@@ -27,12 +27,12 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/razorpay_flutter_customui/ios"
 
 SPEC CHECKSUMS:
-  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   razorpay-apay-wallet-paylater: e6eaa2b649315573c6b31ed5e71548275e0b728c
   razorpay-core-pod: 7ecea8ed3c47751e6a958f6c88126ea068f8c8fc
-  razorpay-customui-pod: 07c33f7a5ff61a0bb9d06e98135be2cbc03946be
-  razorpay_flutter_customui: 9d849c1b66e9572840d5a3a504a03dd58745bc49
+  razorpay-customui-pod: dc8b5d027cce3a5008905afed6e27b6fe55aff8e
+  razorpay_flutter_customui: c3133987f45c909066baeed4434b25e9d8a2ef51
 
-PODFILE CHECKSUM: 0a57a932088125b56b26f6b300afa7ab70b36eea
+PODFILE CHECKSUM: 4e3d938da6ece9e0230ee760fa5233888d5d8e81
 
 COCOAPODS: 1.16.2

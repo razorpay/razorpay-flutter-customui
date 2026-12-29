@@ -229,33 +229,27 @@ public class RazorpayPaymentActivity
         }
     }
 
+    static AlertDialog cancellationDialog(Activity host, DialogInterface.OnClickListener confirm) {
+        return new AlertDialog.Builder(host)
+            .setMessage(Constants.BACK_ALERT_MESSAGE)
+            .setPositiveButton("No", null)
+            .setNegativeButton("Yes", confirm)
+            .create();
+    }
+
     @Override
     public void onBackPressed() {
-        new AlertDialog.Builder(this)
-            .setMessage(Constants.BACK_ALERT_MESSAGE)
-            .setPositiveButton(
-                "No",
-                new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface arg0, int arg1) {}
-                }
-            )
-            .setNegativeButton(
-                "Yes",
-                new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface arg0, int arg1) {
-                        if (razorpay != null) {
-                            razorpay.onBackPressed();
-                        } else {
-                            returnErrorCallback(
-                                RZP_USER_BACK_PRESSED_ERROR_CODE,
-                                "User pressed back button",
-                                new PaymentData()
-                            );
-                        }
-                    }
-                }
-            )
-            .show();
+        cancellationDialog(this, (dialog, which) -> {
+            if (razorpay != null) {
+                razorpay.onBackPressed();
+            } else {
+                returnErrorCallback(
+                    RZP_USER_BACK_PRESSED_ERROR_CODE,
+                    "User pressed back button",
+                    new PaymentData()
+                );
+            }
+        }).show();
     }
 
     /* callback for permission requested from android */

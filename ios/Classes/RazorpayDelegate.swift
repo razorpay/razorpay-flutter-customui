@@ -296,18 +296,21 @@ extension RazorpayDelegate {
         }
     }
     
+    static func cancellationAlert(onConfirm: @escaping () -> Void) -> UIAlertController {
+        let alert = UIAlertController(title: "Alert!", message: "Are you sure you want to cancel the transaction ?", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Yes, Cancel", style: .destructive) { _ in onConfirm() })
+        alert.addAction(UIAlertAction(title: "No", style: .default, handler: nil))
+        return alert
+    }
+
     @objc
     func handleCancelTap(sender: UIBarButtonItem) {
-        let alertController = UIAlertController(title: "Alert!", message: "Are you sure you want to cancel the transaction ?", preferredStyle: .alert)
-        let yesAction = UIAlertAction(title: "Yes, Cancel", style: .destructive) { cancelAction in
+        let alert = RazorpayDelegate.cancellationAlert {
             self.razorpay?.userCancelledPayment()
             self.pendingResult(["error": "Payment cancelled by user"] as NSDictionary)
             self.close()
         }
-        let stayOn = UIAlertAction(title: "No", style: .default, handler: nil)
-        alertController.addAction(yesAction)
-        alertController.addAction(stayOn)
-        self.parentVC.present(alertController, animated: true, completion: nil)
+        parentVC.present(alert, animated: true)
     }
 }
 

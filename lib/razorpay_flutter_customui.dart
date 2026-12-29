@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'amazon_pay.dart';
+import 'src/upi/router.dart';
+import 'src/upi/recovery/android_recovery.dart';
 
 class Razorpay {
   // Response codes from platform
@@ -36,6 +38,14 @@ class Razorpay {
   /// Default (`.on()` without `unwrapData: true`) is unchanged from prior
   /// behavior to avoid breaking existing integrations.
   final Set<String> _unwrappedDataEvents = <String>{};
+
+  // One private return channel per engine, even if the merchant creates
+  // multiple Razorpay objects. Release before calling a merchant listener.
+  static bool _upiInProgress = false;
+  static int _nativeSubmissions = 0;
+  UpiRouter? _upi;
+  UpiResult? _pendingUpi;
+  final _listeners = <String>{};
 
   Razorpay() {
     _eventEmitter = new EventEmitter();
@@ -111,9 +121,17 @@ class Razorpay {
 
   initilizeSDK(String key) {
     _channel.invokeMethod('initilizeSDK', key);
+    _pendingUpi = null;
+    _upi = UpiRouter.initialize(key);
+    if (_upi?.platform == 'android') {
+      AndroidRecovery.connect().then((_) => _deliverUpi());
+    }
   }
 
   submit(Map<String, dynamic> options) async {
+    if (_upiInProgress || AndroidRecovery.busy) return;
+    AndroidRecovery.discard();
+    _pendingUpi = null;
     Map<String, dynamic> validationResult = _validateOptions(options);
 
     if (!validationResult['success']) {
@@ -142,12 +160,60 @@ class Razorpay {
       return;
     }
 
-    var response = await _channel.invokeMethod('submit', options);
+    final router = _upi;
+    if (router != null && router.eligible(options)) {
+      if (_nativeSubmissions != 0) return;
+      _upiInProgress = true;
+      final UpiResult? result;
+      try {
+        result = await router.submit(options);
+      } finally {
+        _upiInProgress = false;
+      }
+      if (result != null) {
+        if (_upi?.key != router.key) return;
+        _pendingUpi = result;
+        _deliverUpi();
+        return;
+      }
+    }
+    await _submitNative('submit', options);
+  }
+
+  Future<void> _submitNative(String method, Map<String, dynamic> options) async {
+    _nativeSubmissions++;
+    final dynamic response;
+    try {
+      response = await _channel.invokeMethod(method, options);
+    } finally {
+      _nativeSubmissions--;
+    }
     // Android ignores a duplicate submit while the first checkout is open.
     if (response != null) _handleResult(response);
   }
 
+  void _deliverUpi() {
+    final router = _upi;
+    final pending = _pendingUpi ??
+        (router == null
+            ? null
+            : AndroidRecovery.take(
+                router.key,
+                _listeners.contains(EVENT_PAYMENT_SUCCESS),
+                _listeners.contains(EVENT_PAYMENT_ERROR),
+              ));
+    if (pending == null) return;
+    final name = pending.success ? EVENT_PAYMENT_SUCCESS : EVENT_PAYMENT_ERROR;
+    if (!_listeners.contains(name)) return;
+    _pendingUpi = null;
+    pending.delivered();
+    _handleResult(pending.payload);
+  }
+
   payWithCred(Map<String, dynamic> options) async {
+    if (_upiInProgress || AndroidRecovery.busy) return;
+    AndroidRecovery.discard();
+    _pendingUpi = null;
     Map<String, dynamic> validationResult = _validateOptions(options);
 
     if (!validationResult['success']) {
@@ -161,8 +227,7 @@ class Razorpay {
       return;
     }
 
-    var response = await _channel.invokeMethod('payWithCred', options);
-    _handleResult(response);
+    await _submitNative('payWithCred', options);
   }
 
   /// Handles checkout response from platform
@@ -207,7 +272,18 @@ class Razorpay {
       handler(event.eventData);
     };
     _eventEmitter.on(event, null, cb);
-    _resync();
+    _listeners.add(event);
+    if (_pendingUpi != null) {
+      _deliverUpi();
+    } else if (_upi?.platform == 'android') {
+      // Recovered callbacks can register during the new page's initState.
+      scheduleMicrotask(_deliverUpi);
+    }
+    // Only Android retains legacy results for resync. iOS has no channel
+    // handler for this request and delivers its flat callback directly.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _resync();
+    }
   }
 
   /// Retrieves lost responses from platform
@@ -219,6 +295,8 @@ class Razorpay {
   }
 
   void clear() {
+    _pendingUpi = null;
+    _listeners.clear();
     _unwrappedDataEvents.clear();
     _eventEmitter.clear();
   }

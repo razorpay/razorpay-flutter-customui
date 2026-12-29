@@ -2,13 +2,16 @@ import UIKit
 import Flutter
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        GeneratedPluginRegistrant.register(with: self)
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     }
 
     override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
@@ -17,9 +20,24 @@ import Flutter
         if super.application(app, open: url, options: options) {
             return true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
-            NotificationCenter.default.post(name: NSNotification.Name(rawValue: "CRED_CALLBACK_NOTIFICATION"), object: nil, userInfo: ["response":url.absoluteString])
-        }
+        Self.forwardCredCallback(url)
         return true
+    }
+
+    static func forwardCredCallback(_ url: URL) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+            NotificationCenter.default.post(name: NSNotification.Name(rawValue: "CRED_CALLBACK_NOTIFICATION"),
+                                            object: nil, userInfo: ["response": url.absoluteString])
+        }
+    }
+}
+
+class SceneDelegate: FlutterSceneDelegate {
+    override func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        super.scene(scene, openURLContexts: contexts)
+        // The example's CRED return scheme is separate from the Amazon Pay plugin.
+        for context in contexts where context.url.scheme?.lowercased() == "fluttercustomui" {
+            AppDelegate.forwardCredCallback(context.url)
+        }
     }
 }

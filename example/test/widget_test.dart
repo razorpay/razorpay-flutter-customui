@@ -8,10 +8,16 @@ void main() {
   Future<void> startPurchase(WidgetTester tester, Completer<void> armed,
       List<String> calls) async {
     const customUi = MethodChannel('razorpay_flutter_customui');
+    const upi = MethodChannel('razorpay_flutter_customui/upi');
     const otp = MethodChannel('razorpay_flutter_otp_assist');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+    // Initialization also requests UPI metadata. These card tests stay offline.
+    messenger.setMockMethodCallHandler(upi, (call) async {
+      expect(call.method, 'context');
+      return <String, dynamic>{};
+    });
     messenger.setMockMethodCallHandler(otp, (call) async {
       calls.add(call.method);
       await armed.future;
@@ -30,6 +36,7 @@ void main() {
       return null;
     });
     addTearDown(() {
+      messenger.setMockMethodCallHandler(upi, null);
       messenger.setMockMethodCallHandler(otp, null);
       messenger.setMockMethodCallHandler(customUi, null);
     });
