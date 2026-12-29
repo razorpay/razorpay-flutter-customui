@@ -9,6 +9,7 @@ public class SwiftRazorpayFlutterCustomuiPlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: CHANNEL_NAME, binaryMessenger: registrar.messenger())
         let instance = SwiftRazorpayFlutterCustomuiPlugin()
+        instance.razorpayDelegate.telemetry = CheckoutTelemetry(messenger: registrar.messenger())
         // Apps on the UIScene lifecycle (default for newer Flutter templates) get openURL via
         // scene(_:openURLContexts:). addSceneDelegate / FlutterSceneLifeCycleDelegate only exist on
         // newer Flutter engines, so register dynamically to keep building on older ones. The protocol

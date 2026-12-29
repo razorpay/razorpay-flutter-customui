@@ -48,6 +48,10 @@ public class RazorpayDelegate implements ActivityResultListener {
     // with getPaymentMethods or other asynchronous SDK calls.
     static final class Checkout {
         Result result;
+        CheckoutTelemetry telemetry;
+        void log(String event, String stage) {
+            if (telemetry != null) telemetry.event(event, stage);
+        }
         Map<Object, Object> pendingReply;
     }
 
@@ -87,9 +91,15 @@ public class RazorpayDelegate implements ActivityResultListener {
             result.success(null);
             return;
         }
+        Object trace = payload.remove(CheckoutTelemetry.ARG);
+        String id = trace instanceof String ? (String) trace : null;
+        Object checkoutId = payload.remove(CheckoutTelemetry.CHECKOUT);
+        if (checkout.telemetry != null)
+            checkout.telemetry.begin(id, checkoutId instanceof String ? (String) checkoutId : null, payload);
         checkout.result = result;
         Intent intent = new Intent(activity, RazorpayPaymentActivity.class);
         intent.putExtra(Constants.OPTIONS, payload.toString());
+        if (id != null) intent.putExtra(CheckoutTelemetry.ARG, id);
         intent.putExtra("FRAMEWORK", "flutter");
         try {
             activity.startActivityForResult(intent, RazorpayPaymentActivity.RZP_REQUEST_CODE);
@@ -283,10 +293,13 @@ public class RazorpayDelegate implements ActivityResultListener {
     }
 
     private void sendReply(HashMap<Object, Object> data) {
+        checkout.log("flutter.checkout.callback",
+                checkout.result == null ? "callback_buffered" : "channel_response_sent");
         Result result = checkout.result;
         checkout.result = null;
         if (result != null) {
             checkout.pendingReply = null;
+            if (checkout.telemetry != null) checkout.telemetry.end();
             result.success(data);
         } else {
             checkout.pendingReply = data;
@@ -294,6 +307,10 @@ public class RazorpayDelegate implements ActivityResultListener {
     }
 
     public void resync(Result result) {
+        if (checkout.pendingReply != null) {
+            checkout.log("flutter.checkout.callback", "callback_resynced");
+            if (checkout.telemetry != null) checkout.telemetry.end();
+        }
         result.success(checkout.pendingReply);
         checkout.pendingReply = null;
     }
@@ -367,6 +384,9 @@ public class RazorpayDelegate implements ActivityResultListener {
         Intent data
     ) {
         if (requestCode == RazorpayPaymentActivity.RZP_REQUEST_CODE) {
+            if (checkout.telemetry != null && data != null)
+                checkout.telemetry.returned(data.getStringExtra(CheckoutTelemetry.ARG));
+            checkout.log("flutter.checkout.callback", "host_result_received");
             if (resultCode == RazorpayPaymentActivity.RZP_RESULT_CODE && data != null) {
                 onLocalActivityResult(requestCode, resultCode, data);
             } else {

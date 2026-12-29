@@ -44,6 +44,8 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
     channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "razorpay_flutter_customui");
     channel.setMethodCallHandler(this);
+    checkout.telemetry = new CheckoutTelemetry(flutterPluginBinding.getApplicationContext(),
+        flutterPluginBinding.getBinaryMessenger());
   }
 
   @Override
@@ -142,6 +144,8 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+    if (checkout.telemetry != null) checkout.telemetry.dispose();
+    checkout.telemetry = null;
     checkout.result = null;
     checkout.pendingReply = null;
     channel.setMethodCallHandler(null);
@@ -165,10 +169,12 @@ public class RazorpayPlugin implements FlutterPlugin, MethodCallHandler, Activit
   @Override
   public void onReattachedToActivityForConfigChanges(ActivityPluginBinding activityPluginBinding) {
     onAttachedToActivity(activityPluginBinding);
+    checkout.log("flutter.checkout.lifecycle", "host_reattached");
   }
 
   @Override
   public void onDetachedFromActivity() {
+    checkout.log("flutter.checkout.lifecycle", "host_detached");
     if (pluginBinding != null) {
       pluginBinding.removeActivityResultListener(razorpayDelegate);
       pluginBinding = null;

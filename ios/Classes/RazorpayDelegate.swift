@@ -5,6 +5,7 @@ import WebKit
 class RazorpayDelegate: NSObject {  
 
     var pendingResult: FlutterResult!
+    var telemetry: CheckoutTelemetry?
     private var razorpay: RazorpayCheckout?
     private var isPaymentInProgress = false
     var navController: UINavigationController?
@@ -52,6 +53,7 @@ class RazorpayDelegate: NSObject {
         self.initilizeSDK(withKey: key, result: result)
 
         var tempOptions = options
+        telemetry?.begin(tempOptions.removeValue(forKey: CheckoutTelemetry.argument) as? String)
         if let isCredPayment = tempOptions["provider"] as? String, isCredPayment == "cred" {
             tempOptions["app_present"] = 0
         }
@@ -192,6 +194,7 @@ class RazorpayDelegate: NSObject {
     }
     
     private func close() {
+        telemetry?.end()
         isPaymentInProgress = false
         razorpay?.close()
         if (self.webView != nil) {
@@ -298,16 +301,23 @@ extension RazorpayDelegate {
     
     @objc
     func handleCancelTap(sender: UIBarButtonItem) {
+        telemetry?.cancel("cancel_tapped")
         let alertController = UIAlertController(title: "Alert!", message: "Are you sure you want to cancel the transaction ?", preferredStyle: .alert)
         let yesAction = UIAlertAction(title: "Yes, Cancel", style: .destructive) { cancelAction in
+            self.telemetry?.cancel("cancel_confirmed")
             self.razorpay?.userCancelledPayment()
+            self.telemetry?.emit("flutter.checkout.callback", "channel_response_sent", ["outcome": "cancelled"])
             self.pendingResult(["error": "Payment cancelled by user"] as NSDictionary)
             self.close()
         }
-        let stayOn = UIAlertAction(title: "No", style: .default, handler: nil)
+        let stayOn = UIAlertAction(title: "No", style: .default) { [weak self] _ in
+            self?.telemetry?.cancel("cancel_declined")
+        }
         alertController.addAction(yesAction)
         alertController.addAction(stayOn)
-        self.parentVC.present(alertController, animated: true, completion: nil)
+        self.parentVC.present(alertController, animated: true) { [weak self] in
+            self?.telemetry?.cancel("dialog_shown")
+        }
     }
 }
 
@@ -320,7 +330,21 @@ extension RazorpayDelegate: WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
+        telemetry?.navigation(navigationAction.request.url)
         razorpay.webView(webView, decidePolicyFor: navigationAction, handler: decisionHandler)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        telemetry?.emit("flutter.checkout.webview_error", "renderer_terminated")
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let response = navigationResponse.response as? HTTPURLResponse,
+           response.statusCode >= 400 {
+            telemetry?.emit("flutter.checkout.webview_error", "http_error", ["http_status": response.statusCode])
+        }
+        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -332,10 +356,12 @@ extension RazorpayDelegate: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        telemetry?.webError(error)
         self.razorpay?.webView(webView, didFail: navigation, withError: error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        telemetry?.webError(error)
         self.razorpay?.webView(webView, didFailProvisionalNavigation: navigation, withError: error)
     }
 }
@@ -343,6 +369,8 @@ extension RazorpayDelegate: WKNavigationDelegate {
 extension RazorpayDelegate: RazorpayPaymentCompletionProtocol {
 
     func onPaymentSuccess(_ payment_id: String, andData response: [AnyHashable : Any]) {
+        telemetry?.emit("flutter.checkout.callback", "sdk_success", ["payment_id": payment_id])
+        telemetry?.emit("flutter.checkout.callback", "channel_response_sent")
         pendingResult(response as NSDictionary)
         self.close()
     }
@@ -358,6 +386,8 @@ extension RazorpayDelegate: RazorpayPaymentCompletionProtocol {
         if errorResponse["description"] == nil {
             errorResponse["description"] = str
         }
+        telemetry?.emit("flutter.checkout.callback", "sdk_error", ["error_code": Int(code)])
+        telemetry?.emit("flutter.checkout.callback", "channel_response_sent")
         pendingResult(errorResponse as NSDictionary)
         self.close()
     }

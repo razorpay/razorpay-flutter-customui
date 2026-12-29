@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'amazon_pay.dart';
+import 'src/upi/shared/identity.dart';
+import 'src/upi/telemetry.dart';
 
 class Razorpay {
   // Response codes from platform
@@ -109,7 +111,12 @@ class Razorpay {
   }
 
 
+  String? _checkoutId;
+  final _listeners = <String>{};
+
   initilizeSDK(String key) {
+    _checkoutId = null;
+    CheckoutTrace.initialize(key);
     _channel.invokeMethod('initilizeSDK', key);
   }
 
@@ -142,9 +149,34 @@ class Razorpay {
       return;
     }
 
-    var response = await _channel.invokeMethod('submit', options);
-    // Android ignores a duplicate submit while the first checkout is open.
-    if (response != null) _handleResult(response);
+    CheckoutTrace? trace;
+    try {
+      if (options['method'] == 'upi' && options['_[flow]'] == 'intent') {
+        trace = CheckoutTrace.begin(_checkoutId ??= newId(), options);
+      }
+    } catch (_) {
+      // Diagnostics must not prevent native submission.
+    }
+    try {
+      final response = await _channel.invokeMethod('submit', trace == null
+          ? options
+          : {
+              ...options,
+              CheckoutTrace.argument: trace.id,
+              if (trace.platform == 'android') '__rzp_flutter_checkout': trace.checkout,
+            });
+      // Android ignores a duplicate submit while the first checkout is open.
+      if (response == null) {
+        trace?.finish(ignored: true);
+        return;
+      }
+      _handleResult(response, trace);
+    } on PlatformException {
+      trace?.callback('channel_error');
+      rethrow;
+    } finally {
+      trace?.finish();
+    }
   }
 
   payWithCred(Map<String, dynamic> options) async {
@@ -166,7 +198,7 @@ class Razorpay {
   }
 
   /// Handles checkout response from platform
-  _handleResult(Map<dynamic, dynamic> response) {
+  _handleResult(Map<dynamic, dynamic> response, [CheckoutTrace? trace]) {
     String eventName;
 
     dynamic payload;
@@ -185,7 +217,15 @@ class Razorpay {
       payload = response;
     }
 
-    _eventEmitter.emit(eventName, null, payload);
+    if (trace != null) {
+      final data = response['data'];
+      trace.callback('dart_response_received', {
+        'outcome': eventName == EVENT_PAYMENT_SUCCESS ? 'success' : 'error',
+        'payment_id': data is Map ? data['razorpay_payment_id'] : response['razorpay_payment_id'],
+      });
+      if (!_listeners.contains(eventName)) trace.callback('listener_missing');
+    }
+    _eventEmitter.emit(eventName, trace, payload);
   }
 
   /// Registers event listeners for payment events.
@@ -204,21 +244,36 @@ class Razorpay {
     }
 
     EventCallback cb = (event, cont) {
-      handler(event.eventData);
+      final trace = event.sender;
+      if (trace is CheckoutTrace) trace.invoked();
+      try {
+        handler(event.eventData);
+      } catch (_) {
+        if (trace is CheckoutTrace) trace.callback('callback_exception');
+        rethrow;
+      }
     };
+    _listeners.add(event);
     _eventEmitter.on(event, null, cb);
     _resync();
   }
 
   /// Retrieves lost responses from platform
   void _resync() async {
+    CheckoutTrace.listen();
     var response = await _channel.invokeMethod('resync');
     if (response != null) {
-      _handleResult(response);
+      final trace = CheckoutTrace.takeResynced();
+      try {
+        _handleResult(response, trace);
+      } finally {
+        trace?.finish();
+      }
     }
   }
 
   void clear() {
+    _listeners.clear();
     _unwrappedDataEvents.clear();
     _eventEmitter.clear();
   }

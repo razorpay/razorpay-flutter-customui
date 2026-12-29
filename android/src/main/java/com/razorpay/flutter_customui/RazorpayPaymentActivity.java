@@ -29,6 +29,11 @@ public class RazorpayPaymentActivity
 
     private Razorpay razorpay;
     private WebView webview;
+    private UpiReturn upi;
+    private String trace;
+    private boolean callbackSent;
+    private static final String CANCEL = "flutter.checkout.cancel";
+    private static final String CALLBACK = "flutter.checkout.callback";
     private static final String TAG =
         RazorpayPaymentActivity.class.getSimpleName();
     private JSONObject payload;
@@ -90,7 +95,17 @@ public class RazorpayPaymentActivity
             key = savedInstanceState.getString(Constants.KEY_ID);
         }
         initRazorpay();
-        createWebView();
+        trace = getIntent().getStringExtra(CheckoutTelemetry.ARG);
+        if (UpiReturn.regular(payload)) {
+            upi = new UpiReturn(this, razorpay, trace, payload, savedInstanceState);
+        }
+        try {
+            createWebView();
+            if (trace != null) razorpay.setWebviewClient(new CheckoutWebViewClient(razorpay, trace));
+        } catch (RuntimeException error) {
+            CheckoutTelemetry.emit(trace, "flutter.checkout.webview_error", "creation_failed");
+            throw error;
+        }
         if (paymentAlreadySubmitted) {
             // External payment apps resume via onActivityResult. Never resubmit
             // an existing transaction or consume a new OTP request on recreation.
@@ -111,6 +126,7 @@ public class RazorpayPaymentActivity
     protected void onSaveInstanceState(Bundle outState) {
         Log.d("flutter","onSaveInstanceState triggered");
         super.onSaveInstanceState(outState);
+        if (upi != null) upi.save(outState);
         outState.putString(Constants.KEY_ID, key);
         if (paymentSubmitted && isCardPayment()) {
             // No card number or CVV is needed to resume an existing page.
@@ -231,18 +247,26 @@ public class RazorpayPaymentActivity
 
     @Override
     public void onBackPressed() {
-        new AlertDialog.Builder(this)
+        CheckoutTelemetry.emit(trace, CANCEL, "back_requested");
+        final long shown = android.os.SystemClock.elapsedRealtime();
+        AlertDialog dialog = new AlertDialog.Builder(this)
             .setMessage(Constants.BACK_ALERT_MESSAGE)
             .setPositiveButton(
                 "No",
                 new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface arg0, int arg1) {}
+                    public void onClick(DialogInterface arg0, int arg1) {
+                        CheckoutTelemetry.emit(trace, CANCEL, "cancel_declined", "dialog_duration_ms",
+                                android.os.SystemClock.elapsedRealtime() - shown);
+                    }
                 }
             )
             .setNegativeButton(
                 "Yes",
                 new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface arg0, int arg1) {
+                        CheckoutTelemetry.emit(trace, CANCEL, "cancel_confirmed", "dialog_duration_ms",
+                                android.os.SystemClock.elapsedRealtime() - shown);
+                        if (upi != null) upi.complete("cancelled");
                         if (razorpay != null) {
                             razorpay.onBackPressed();
                         } else {
@@ -255,7 +279,40 @@ public class RazorpayPaymentActivity
                     }
                 }
             )
-            .show();
+            .setOnCancelListener(d -> CheckoutTelemetry.emit(trace, CANCEL, "dialog_dismissed"))
+            .create();
+        dialog.setOnShowListener(d -> CheckoutTelemetry.emit(trace, CANCEL, "dialog_shown"));
+        dialog.show();
+    }
+
+    @Override public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        if (upi == null || requestCode != UpiReturn.REQUEST || intent == null) {
+            super.startActivityForResult(intent, requestCode, options);
+            return;
+        }
+        upi.launching(intent);
+        try {
+            super.startActivityForResult(intent, requestCode, options);
+        } catch (RuntimeException error) {
+            upi.launchFailed(error);
+            throw error;
+        }
+        upi.launched();
+    }
+
+    @Override protected void onPause() {
+        if (upi != null) upi.pause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (upi != null) upi.resume();
+    }
+
+    @Override protected void onStop() {
+        if (upi != null) upi.lifecycle("stopped");
+        super.onStop();
     }
 
     /* callback for permission requested from android */
@@ -286,6 +343,10 @@ public class RazorpayPaymentActivity
             return;
         }
         if (razorpay != null) {
+            if (upi != null && requestCode == UpiReturn.REQUEST) {
+                upi.receive(resultCode, data);
+                return;
+            }
             if (paymentAlreadySubmitted && data == null) {
                 try {
                     java.lang.reflect.Method m = razorpay.getClass().getMethod(
@@ -309,6 +370,8 @@ public class RazorpayPaymentActivity
         String razorpayPaymentId,
         PaymentData paymentData
     ) {
+        if (upi != null) upi.complete("success");
+        CheckoutTelemetry.emit(trace, CALLBACK, "sdk_success", "payment_id", razorpayPaymentId);
         returnSuccessCallback(razorpayPaymentId, paymentData);
     }
 
@@ -318,6 +381,8 @@ public class RazorpayPaymentActivity
         String errorDescription,
         PaymentData paymentData
     ) {
+        if (upi != null) upi.complete("error");
+        CheckoutTelemetry.emit(trace, CALLBACK, "sdk_error", "error_code", errorCode);
         returnErrorCallback(errorCode, errorDescription, paymentData);
     }
 
@@ -325,6 +390,7 @@ public class RazorpayPaymentActivity
         String razorpayPaymentId,
         PaymentData paymentData
     ) {
+        if (alreadyFinished()) return;
         Intent returnIntent = new Intent();
         returnIntent.putExtra(Constants.IS_SUCCESS, true);
         returnIntent.putExtra(Constants.PAYMENT_ID, razorpayPaymentId);
@@ -332,6 +398,7 @@ public class RazorpayPaymentActivity
             Constants.PAYMENT_DATA,
             paymentData.getData().toString()
         );
+        if (trace != null) returnIntent.putExtra(CheckoutTelemetry.ARG, trace);
         this.setResult(RZP_RESULT_CODE, returnIntent);
         this.finish();
     }
@@ -341,6 +408,7 @@ public class RazorpayPaymentActivity
         String errorDescription,
         PaymentData paymentData
     ) {
+        if (alreadyFinished()) return;
         Intent returnIntent = new Intent();
         returnIntent.putExtra(Constants.IS_SUCCESS, false);
         returnIntent.putExtra(Constants.ERROR_CODE, errorCode);
@@ -349,12 +417,22 @@ public class RazorpayPaymentActivity
             Constants.PAYMENT_DATA,
             paymentData.getData().toString()
         );
+        if (trace != null) returnIntent.putExtra(CheckoutTelemetry.ARG, trace);
         this.setResult(RZP_RESULT_CODE, returnIntent);
         this.finish();
     }
 
+    private boolean alreadyFinished() {
+        if (trace == null) return false;
+        CheckoutTelemetry.emit(trace, CALLBACK, callbackSent ? "duplicate_callback" : "activity_finished");
+        if (callbackSent) return true;
+        callbackSent = true;
+        return false;
+    }
+
     @Override
     protected void onDestroy() {
+        if (upi != null) upi.destroy();
         OtpAssistBridge.release(this);
         super.onDestroy();
     }
