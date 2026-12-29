@@ -79,6 +79,9 @@ class UpiAnalytics {
   static final _host = RegExp(r'^([a-z0-9-]+[.])*razorpay[.]com$');
   static final _id = RegExp(r'^[a-zA-Z0-9_-]{1,64}$');
   static final _version = RegExp(r'^[0-9][.0-9]{0,30}$');
+  static final _buildVersion = RegExp(
+    r'^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}(?:-beta\.[0-9]{1,6})?$',
+  );
   static final _manufacturer = RegExp(r'^[a-zA-Z0-9 ._-]{1,40}$');
   static final _payment = RegExp(r'^pay_[a-zA-Z0-9]{1,60}$');
   static final _order = RegExp(r'^order_[a-zA-Z0-9]{1,60}$');
@@ -166,7 +169,7 @@ class UpiAnalytics {
         !matches('event_id', _id) ||
         !matches('checkout_id', _id) ||
         !matches('local_payment_id', _id) ||
-        !matches('build_id', _version) ||
+        !matches('build_id', _buildVersion) ||
         row['timestamp'] is! int) {
       return null;
     }

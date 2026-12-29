@@ -105,6 +105,7 @@ void main() {
       await pumpEventQueue();
       final v2 = client.bodies.single['events'].single;
       expect(v2['event_version'], 'v2');
+      expect(v2['build_id'], pluginVersion);
       final uploader = UpiAnalytics(client, store, platform, key);
       await uploader.replay(const UpiSettings());
       expect(client.bodies, hasLength(1));
@@ -119,6 +120,9 @@ void main() {
       expect(event['event'], v2['event']);
       expect(event['timestamp'], v2['timestamp']);
       final properties = event['properties'];
+      expect(body['context']['sdk']['version'], pluginVersion);
+      expect(properties['framework_version'], pluginVersion);
+      expect(properties['platform_version'], pluginVersion);
       expect(properties['event_id'], v2['event_id']);
       expect(properties['merchant_key'], key);
       expect(properties['os'], platform);
@@ -135,6 +139,22 @@ void main() {
       expect(client.bodies, hasLength(2));
     });
   }
+
+  test('replay accepts stable and beta builds and drops invalid IDs', () async {
+    tracker(batched)(UpiEvent.lifecycle, 'created');
+    await pumpEventQueue();
+    final bucket = store.values.keys.single;
+    final row = jsonDecode(store.values[bucket]!).single as Map;
+    store.values[bucket] = jsonEncode([
+      {...row, 'event_id': 'stable123', 'build_id': '1.6.0'},
+      {...row, 'event_id': 'beta123', 'build_id': '1.6.1-beta.1'},
+      {...row, 'event_id': 'invalid123', 'build_id': '1.6.1-beta.invalid'},
+    ]);
+    await UpiAnalytics(client, store, 'android', key).replay(intermediate);
+    final events = client.bodies.single['events'] as List;
+    expect(events.map((e) => e['properties']['framework_version']),
+        ['1.6.0', '1.6.1-beta.1']);
+  });
 
   test('offline replay retains IDs and timestamps and sends only V2', () async {
     client.respond = () async => throw TimeoutException('offline');

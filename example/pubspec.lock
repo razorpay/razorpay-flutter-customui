@@ -142,7 +142,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "1.6.0"
+    version: "1.6.1-beta.1"
   razorpay_flutter_otp_assist:
     dependency: "direct main"
     description:

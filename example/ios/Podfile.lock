@@ -4,7 +4,7 @@ PODS:
   - razorpay-core-pod (1.0.9)
   - razorpay-customui-pod (2.2.4):
     - razorpay-core-pod (~> 1.0.9)
-  - razorpay_flutter_customui (1.6.0):
+  - razorpay_flutter_customui (1.6.1-beta.1):
     - Flutter
     - razorpay-core-pod (>= 1.0.8)
     - razorpay-customui-pod (~> 2.2.3)
@@ -31,7 +31,7 @@ SPEC CHECKSUMS:
   razorpay-apay-wallet-paylater: e6eaa2b649315573c6b31ed5e71548275e0b728c
   razorpay-core-pod: 7ecea8ed3c47751e6a958f6c88126ea068f8c8fc
   razorpay-customui-pod: dc8b5d027cce3a5008905afed6e27b6fe55aff8e
-  razorpay_flutter_customui: c3133987f45c909066baeed4434b25e9d8a2ef51
+  razorpay_flutter_customui: 26fdbeb43e243f03fa49a5ad54f7f3c313809e10
 
 PODFILE CHECKSUM: 4e3d938da6ece9e0230ee760fa5233888d5d8e81
 

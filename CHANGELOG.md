@@ -1,3 +1,10 @@
+## 1.6.1-beta.1
+
+- Added Android and iOS diagnostics for UPI app launches, returns, WebView errors, interruptions, cancellations and payment callbacks.
+- Added Android diagnostics for Activity recreation and missing or empty UPI results.
+- Added a remote setting for Android to request a payment status check through the native SDK when handling UPI results.
+- Preserved beta version numbers on new and retried telemetry events.
+
 ## 1.6.0
 
 - Android: opt-in OTP Assist (SMS auto-fill of the bank OTP) on the payment WebView, provided by the separate `razorpay_flutter_otp_assist` package. This plugin has no dependency on it: when the app includes the package and calls `RazorpayOtpAssist.startSmsListener()` before `submit`, the payment screen starts OTP Assist for that one payment and releases it when the screen closes. Without the package, nothing changes.
